@@ -5,8 +5,12 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using SopalTrace.Application.DTOs.Tracabilite;
+using SopalTrace.Application.Helpers;
+using SopalTrace.Application.Interfaces;
 using SopalTrace.Application.Interfaces.Execution;
+using SopalTrace.Application.Settings;
 using SopalTrace.Domain.Entities;
 using SopalTrace.Domain.Exceptions;
 
@@ -23,11 +27,22 @@ namespace SopalTrace.Application.Services
         private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Verrous = new();
         private readonly ITracabiliteRepository _tracabiliteRepository;
         private readonly IDemarragePosteRepository _demarrages;
+        private readonly IMagasinRepository _magasin;
+        private readonly IUserRepository _utilisateurs;
+        private readonly IEmailService _email;
+        private readonly AuthSettings _auth;
+        private readonly ILogger<TracabiliteService> _logger;
 
-        public TracabiliteService(ITracabiliteRepository tracabiliteRepository, IDemarragePosteRepository demarrages)
+        public TracabiliteService(ITracabiliteRepository tracabiliteRepository, IDemarragePosteRepository demarrages,
+            IMagasinRepository magasin, IUserRepository utilisateurs, IEmailService email, AuthSettings auth, ILogger<TracabiliteService> logger)
         {
             _tracabiliteRepository = tracabiliteRepository;
             _demarrages = demarrages;
+            _magasin = magasin;
+            _utilisateurs = utilisateurs;
+            _email = email;
+            _auth = auth;
+            _logger = logger;
         }
 
         public async Task<RegistreTracabiliteDto> GetRegistreTracabiliteAsync(Guid execControleOfId, string? posteCode = null)
@@ -39,12 +54,19 @@ namespace SopalTrace.Application.Services
             var confirmations = (await _tracabiliteRepository.GetConfirmationsAsync(execControleOfId))
                 .Where(c => posteCode == null || c.PosteCode == posteCode).ToList();
             var motif = MotifLectureSeule(execOf, session, posteCode);
+            var disponibles = await LotsDisponiblesAsync(execOf.NumeroOf);
 
             return new RegistreTracabiliteDto
             {
                 EstTermine = execOf.Statut == StatutsExecution.Cloture,
-                ComposantsDisponibles = (await LotsDisponiblesAsync(execOf.NumeroOf)).Values.ToList(),
-                LignesHistorique = historique.Select(VersDto).ToList(),
+                ComposantsDisponibles = disponibles.Values.ToList(),
+                ArticlesNonScannes = await ArticlesNonScannesAsync(execOf.NumeroOf, disponibles),
+                LignesHistorique = historique.Select(l =>
+                {
+                    var dto = VersDto(l);
+                    dto.Validee = confirmations.Any(c => c.SessionId == l.SessionId && c.PosteCode == l.PosteCode);
+                    return dto;
+                }).ToList(),
                 EquipeSaisie = session?.Equipe,
                 PeutSaisir = motif == null,
                 MotifLectureSeule = motif,
@@ -67,6 +89,9 @@ namespace SopalTrace.Application.Services
                 var execOf = await ExecOfAsync(dto.ExecControleOfId);
                 var session = await SessionSaisieAsync(execOf, dto.PosteCode);
                 await VerifierPosteAsync(execOf, session, dto.PosteCode);
+                // Registre validé par l'équipe sur ce poste : il est figé pour elle, plus de nouvelle ligne.
+                if ((await _tracabiliteRepository.GetConfirmationsAsync(execOf.Id)).Any(c => c.SessionId == session.Id && c.PosteCode == dto.PosteCode))
+                    throw new EtatExecutionInvalideException($"Le registre du poste {dto.PosteCode} est déjà validé par l'équipe {session.Equipe} : aucune ligne ne peut plus être ajoutée.");
 
                 var corps = dto.Corps?.Trim();
                 var volant = dto.Volant?.Trim();
@@ -114,7 +139,7 @@ namespace SopalTrace.Application.Services
         /// dernière ligne valide est reprise à son nom (mêmes lots). Sa tâche « registre de traçabilité » du poste est
         /// faite ; le registre reste ouvert.
         /// </summary>
-        public async Task ConfirmerEquipeAsync(Guid execControleOfId, string posteCode, string matriculeOperateur)
+        public async Task ConfirmerEquipeAsync(Guid execControleOfId, string posteCode, string matriculeOperateur, bool forcer = false)
         {
             await SousVerrouAsync(execControleOfId, async () =>
             {
@@ -122,6 +147,12 @@ namespace SopalTrace.Application.Services
                 var session = await SessionSaisieAsync(execOf, posteCode);
                 await VerifierPosteAsync(execOf, session, posteCode);
                 if ((await _tracabiliteRepository.GetConfirmationsAsync(execOf.Id)).Any(c => c.SessionId == session.Id && c.PosteCode == posteCode)) return true;
+
+                // Articles demandés au magasin pas encore scannés : l'opérateur attend, ou valide quand même.
+                var enAttente = await _magasin.GetDemandesEnAttenteAsync(execOf.NumeroOf);
+                if (enAttente.Count > 0 && !forcer)
+                    throw new RegleMetierException(
+                        $"Articles demandés au magasin pas encore scannés : {string.Join(", ", enAttente.Select(d => d.CodeArticle))}. Attendez le scan ou validez quand même.");
 
                 var actives = (await _tracabiliteRepository.GetHistoriqueAsync(execOf.Id, posteCode)).Where(l => l.CancelledAt == null).ToList();
                 var derniere = actives.MaxBy(l => l.DateHeure)
@@ -175,8 +206,12 @@ namespace SopalTrace.Application.Services
             await SousVerrouAsync(ligne.ExecControleOfId, async () =>
             {
                 var execOf = await ExecOfAsync(ligne.ExecControleOfId);
-                await SessionSaisieAsync(execOf, ligne.PosteCode);
+                var session = await SessionSaisieAsync(execOf, ligne.PosteCode);
                 if (ligne.CancelledAt != null) throw new RegleMetierException("Cette ligne est déjà annulée.");
+                // Registre validé (celui de la ligne, ou celui de l'équipe en cours sur le poste) : figé, plus d'annulation.
+                var confirmations = await _tracabiliteRepository.GetConfirmationsAsync(execOf.Id);
+                if (confirmations.Any(c => c.PosteCode == ligne.PosteCode && (c.SessionId == ligne.SessionId || c.SessionId == session.Id)))
+                    throw new EtatExecutionInvalideException($"Le registre du poste {ligne.PosteCode} est validé : ses lignes ne peuvent plus être annulées.");
                 if (string.IsNullOrWhiteSpace(raison) || raison.Trim().Length < 3)
                     throw new RegleMetierException("Le motif de l'annulation est obligatoire.");
 
@@ -186,6 +221,64 @@ namespace SopalTrace.Application.Services
                 await _tracabiliteRepository.SaveChangesAsync();
                 return true;
             });
+        }
+
+        /// <summary>
+        /// L'opérateur demande au magasin de scanner des composants de la nomenclature encore absents : une demande par
+        /// article (une demande déjà en attente n'est pas dupliquée), e-mail aux magasiniers avec le lien vers l'OF.
+        /// Rien n'est bloqué : le registre reste utilisable en attendant.
+        /// </summary>
+        public async Task<List<ArticleNonScanneDto>> DemanderScanAsync(Guid execControleOfId, DemandeScanRequestDto dto, string matriculeOperateur)
+        {
+            var execOf = await ExecOfAsync(execControleOfId);
+            if (execOf.Statut == StatutsExecution.Cloture)
+                throw new EtatExecutionInvalideException("OF clôturé : plus de demande au magasin.");
+            if (!execOf.ExecControleOfPostes.Any(p => p.PosteCode == dto.PosteCode))
+                throw new RegleMetierException($"Le poste {dto.PosteCode} n'est pas affecté à cet OF.");
+            // Registre validé par l'équipe en cours sur ce poste : figé, plus de demande au magasin.
+            var session = await _demarrages.GetSessionAsync(execOf.Id, dto.PosteCode);
+            if (session != null && (await _tracabiliteRepository.GetConfirmationsAsync(execOf.Id)).Any(c => c.SessionId == session.Id && c.PosteCode == dto.PosteCode))
+                throw new EtatExecutionInvalideException($"Le registre du poste {dto.PosteCode} est validé par l'équipe {session.Equipe} : plus de demande au magasin.");
+
+            var nonScannes = await ArticlesNonScannesAsync(execOf.NumeroOf, await LotsDisponiblesAsync(execOf.NumeroOf));
+            var codes = dto.CodesArticles.Select(c => c?.Trim() ?? "").Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (codes.Count == 0) throw new RegleMetierException("Choisissez au moins un article à demander au magasin.");
+
+            var nouveaux = new List<ArticleNonScanneDto>();
+            foreach (var code in codes)
+            {
+                var article = nonScannes.FirstOrDefault(a => string.Equals(a.CodeArticle, code, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new RegleMetierException($"L'article {code} n'est pas un composant à scanner pour cet OF (hors nomenclature ou déjà scanné).");
+                if (article.Demande) continue;
+                _magasin.AjouterDemande(new MagDemandeScan
+                {
+                    Id = Guid.NewGuid(),
+                    NumeroOf = execOf.NumeroOf,
+                    CodeArticle = article.CodeArticle,
+                    PosteCode = dto.PosteCode,
+                    MatriculeDemandeur = matriculeOperateur,
+                    DateDemande = DateTime.Now,
+                    Statut = StatutsDemandeScan.EnAttente
+                });
+                nouveaux.Add(article);
+            }
+            await _magasin.SaveChangesAsync();
+
+            if (nouveaux.Count > 0)
+                await NotifierMagasiniersAsync(execOf.NumeroOf, nouveaux, matriculeOperateur, dto.PosteCode);
+            return await ArticlesNonScannesAsync(execOf.NumeroOf, await LotsDisponiblesAsync(execOf.NumeroOf));
+        }
+
+        /// <summary>L'e-mail n'est qu'un rappel (la demande est dans l'application) : un envoi en échec ne bloque rien.</summary>
+        private async Task NotifierMagasiniersAsync(string numeroOf, List<ArticleNonScanneDto> articles, string matricule, string posteCode)
+        {
+            var lien = $"{_auth.FrontendBaseUrl.TrimEnd('/')}/magasinier/scan-of?of={Uri.EscapeDataString(numeroOf)}";
+            var libelles = articles.Select(a => $"{a.CodeArticle} — {a.Designation}").ToList();
+            foreach (var email in await _utilisateurs.GetEmailsByRoleAsync(RolesApp.Magasinier))
+            {
+                try { await _email.SendDemandeScanEmailAsync(email, numeroOf, libelles, matricule, posteCode, lien); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Demande de scan de l'OF {NumeroOf} : e-mail non envoyé à {Email}.", numeroOf, email); }
+            }
         }
 
         public async Task<bool> ValidateLotAsync(Guid execControleOfId, string typeArticle, string numeroLot)
@@ -247,6 +340,27 @@ namespace SopalTrace.Application.Services
                 throw new RegleMetierException($"Le poste {posteCode} n'est pas affecté à cet OF.");
             if (!await _demarrages.EstEnCoursAsync(session.Id, posteCode))
                 throw new EtatExecutionInvalideException(ExecPlanAssemblageService.MessagePosteNonDemarre(posteCode, session.Equipe));
+        }
+
+        /// <summary>Composants servis par le magasin sans aucun lot scanné, avec leur demande éventuelle.</summary>
+        private async Task<List<ArticleNonScanneDto>> ArticlesNonScannesAsync(string numeroOf, Dictionary<string, ComposantDisponibleDto> disponibles)
+        {
+            var demandes = await _magasin.GetDemandesEnAttenteAsync(numeroOf);
+            return (await _tracabiliteRepository.GetBesoinsAsync(numeroOf))
+                .Where(b => SuiviLots.ServiParMagasin(b.CodeArticleNavigation) && !disponibles.ContainsKey(b.CodeArticle))
+                .OrderBy(b => b.CodeArticle)
+                .Select(b =>
+                {
+                    var demande = demandes.FirstOrDefault(d => d.CodeArticle == b.CodeArticle);
+                    return new ArticleNonScanneDto
+                    {
+                        CodeArticle = b.CodeArticle,
+                        Designation = b.CodeArticleNavigation?.Designation ?? b.CodeArticle,
+                        Demande = demande != null,
+                        DateDemande = demande?.DateDemande
+                    };
+                })
+                .ToList();
         }
 
         /// <summary>Lots scannés par le magasinier pour l'OF, par article de composant.</summary>

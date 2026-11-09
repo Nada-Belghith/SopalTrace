@@ -11,6 +11,7 @@ import execAssemblageService from '@/services/execAssemblageService'
 import { useAppToast } from '@/composables/useAppToast'
 import { useOperateurStore } from '@/stores/execution/operateurStore'
 import EnTetePage from '@/components/Shared/EnTetePage.vue'
+import { confirmer } from '@/composables/useConfirmation'
 
 const router = useRouter()
 const route = useRoute()
@@ -76,8 +77,8 @@ const bilan = computed(() => {
 })
 
 /**
- * Pièces conformes cumulées du poste sur tous les documents (jours) de l'OF, saisie en cours comprise : elles ne
- * peuvent pas dépasser la quantité lancée (le serveur refuse l'enregistrement qui la dépasserait).
+ * Pièces conformes cumulées du poste sur tous les documents (jours) de l'OF, saisie en cours comprise. Un écart avec
+ * la quantité lancée ne bloque pas : l'opérateur est prévenu à la validation, le responsable qualité par e-mail.
  */
 const cumulConformes = computed(() => !doc.value ? 0
   : (doc.value.cumulPiecesConformes ?? 0) - (doc.value.bilan?.nbPieceConforme ?? 0) + (bilan.value?.conformes ?? 0))
@@ -125,7 +126,8 @@ const payload = () => {
   return {
     execControleDocumentStatutId: doc.value.execControleDocumentStatutId,
     derniereSaisieEquipe: doc.value.derniereSaisieEquipe,
-    nbPiecesRebuteesEquipe: rempli(rebutsEquipe.value) ? Number(rebutsEquipe.value) : 0,
+    // Vide : non saisi (la validation l'exige, 0 s'il n'y a pas de rebut).
+    nbPiecesRebuteesEquipe: rempli(rebutsEquipe.value) ? Number(rebutsEquipe.value) : null,
     lignes: doc.value.lignes.map(l => ({
       docLigneId: l.docLigneId,
       heures: tranches.filter(t => rempli(heures.value[l.docLigneId]?.[t])).map(t => ({ trancheHoraire: t, nbNcParHeure: Number(heures.value[l.docLigneId][t]) }))
@@ -150,7 +152,42 @@ const enregistrer = async ({ silencieux = false } = {}) => {
   }
 }
 
+/** Heures commencées de l'équipe dont un champ est vide (pièces réalisées ou défauts d'une ligne : 0 s'il n'y en a pas). */
+const heuresIncompletes = () => {
+  const rempli = (v) => v !== null && v !== undefined && v !== ''
+  const lignes = doc.value?.lignes || []
+  return [...tranchesEquipe.value].filter(t => {
+    const valeurs = [realisees.value[t], ...lignes.map(l => heures.value[l.docLigneId]?.[t])]
+    return valeurs.some(rempli) && !valeurs.every(rempli)
+  })
+}
+
 const validerMesHeures = async () => {
+  const incompletes = heuresIncompletes()
+  if (incompletes.length) {
+    toast.error(`Heures incomplètes (${incompletes.join(', ')}) : pour chaque heure, saisissez les pièces réalisées et les défauts de chaque ligne (0 s'il n'y en a pas).`)
+    return
+  }
+  if (rebutsEquipe.value === null || rebutsEquipe.value === undefined || rebutsEquipe.value === '') {
+    toast.error(`Saisissez les pièces rebutées de l'équipe ${doc.value.equipeSaisie} (0 s'il n'y en a pas).`)
+    return
+  }
+  // Écart avec la quantité lancée : l'opérateur est informé, la validation reste possible (le responsable qualité est prévenu).
+  const lancee = doc.value.quantiteLancee ?? 0
+  if (lancee > 0 && cumulConformes.value !== lancee) {
+    const ecart = cumulConformes.value - lancee
+    const { confirme } = await confirmer({
+      titre: 'Quantité différente de la quantité lancée',
+      message: ecart < 0
+        ? `Pièces conformes du poste : ${cumulConformes.value} / ${lancee} lancées. Il reste ${-ecart} pièce(s).`
+        : `Pièces conformes du poste : ${cumulConformes.value} / ${lancee} lancées, soit ${ecart} pièce(s) de plus.`,
+      details: ['Vous pouvez valider quand même : le responsable qualité sera informé de cet écart.'],
+      libelleConfirmer: 'Valider quand même',
+      libelleAnnuler: 'Revoir la saisie',
+      icone: 'pi pi-exclamation-triangle'
+    })
+    if (!confirme) return
+  }
   if (modifie.value && !(await enregistrer({ silencieux: true }))) return
   enregistrement.value = true
   try {
@@ -361,7 +398,7 @@ onUnmounted(() => clearInterval(minuteur))
         <div class="bg-white rounded-2xl border border-slate-200 p-4"><p class="m-0 text-xs font-bold uppercase text-slate-500">Conformes</p><p class="m-0 mt-1 text-2xl font-black text-emerald-700">{{ bilan.conformes }}</p></div>
       </section>
 
-      <!-- Cumul de l'OF sur le poste : jamais plus de pièces conformes que la quantité lancée -->
+      <!-- Cumul de l'OF sur le poste comparé à la quantité lancée (écart signalé, non bloquant) -->
       <section v-if="doc.quantiteLancee > 0" class="rounded-2xl border p-4 flex flex-wrap items-center gap-3"
                :class="quantiteDepassee ? 'bg-red-50 border-red-300' : 'bg-white border-slate-200'">
         <i class="pi text-xl" :class="quantiteDepassee ? 'pi-exclamation-triangle text-red-600' : 'pi-box text-slate-400'"></i>
@@ -374,7 +411,7 @@ onUnmounted(() => clearInterval(minuteur))
           </p>
           <p v-if="quantiteDepassee" class="m-0 mt-1 text-sm text-red-800">
             Plus de pièces conformes que la quantité lancée : vérifiez les pièces réalisées et rebutées.
-            Si la quantité est réelle, signalez-le au superviseur (risque de non-conformité).
+            Vous pouvez valider quand même : le responsable qualité sera informé.
           </p>
         </div>
         <div class="w-full md:w-56 h-2.5 rounded-full bg-slate-100 overflow-hidden">

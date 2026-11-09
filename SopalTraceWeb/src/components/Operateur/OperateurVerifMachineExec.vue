@@ -6,6 +6,7 @@ import { useAppToast } from '@/composables/useAppToast'
 import Button from 'primevue/button'
 import EnTetePage from '@/components/Shared/EnTetePage.vue'
 import { idsDuMoment } from '@/utils/periodicitesMachine'
+import { mesuresManquantes } from '@/utils/mesuresVerifMachine'
 
 import { useVerifMachineStore } from '@/stores/verifMachineStore'
 import { useOperateurStore } from '@/stores/execution/operateurStore'
@@ -136,7 +137,8 @@ const fetchSessionData = async (targetStatutId) => {
 }
 
 /** Assistant : périodicités du moment imposé (code ControlMoment), affichées dans les tableaux. */
-const idsMoment = computed(() => (modeAssistant ? idsDuMoment(store.periodicitesMachine, periodiciteAssistant) : null))
+// Sans moment (document ouvert depuis « Documents du poste ») : tout le document s'affiche.
+const idsMoment = computed(() => (modeAssistant && periodiciteAssistant ? idsDuMoment(store.periodicitesMachine, periodiciteAssistant) : null))
 
 /** Fabrication : filtre initial d'après l'URL (identifiant, code ou moment), sinon le démarrage pour une première saisie. */
 const applyPeriodiciteFilter = () => {
@@ -240,6 +242,12 @@ const enregistrerSansValider = async () => {
 }
 
 const valider = async () => {
+  const config = store.getMachineConfig(store.entete?.machineCode || docHeader.value?.machineCode)
+  const manquants = mesuresManquantes(store.lignesRisques, config, idsMoment.value, execReponses.value)
+  if (manquants > 0) {
+    toast.error('Validation impossible', `${manquants} point(s) sans pression d'entrée ou ΔP affiché : toutes les mesures sont obligatoires.`)
+    return
+  }
   isValidating.value = true
   try {
     await execAssemblageService.validerVerifMachine(currentStatutId.value, periodiciteAssistant, execReponses.value)
@@ -277,7 +285,7 @@ const goBack = () => {
 }
 
 const titre = computed(() => {
-  if (modeAssistant) return `Vérification machine ${docHeader.value.machineCode} · ${libelleMoment}`
+  if (modeAssistant) return [`Vérification machine ${docHeader.value.machineCode}`, libelleMoment].filter(Boolean).join(' · ')
   return viewMode.value === 'gallery' ? "Galerie des rapports d'exécution" : 'Vérification machine'
 })
 
@@ -468,7 +476,7 @@ const handleBackArrow = () => {
     
     <div v-else>
       <div v-if="modeAssistant" class="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 font-semibold">
-        <i class="pi pi-filter mr-2"></i>Points à vérifier : {{ libelleMoment }}
+        <i class="pi pi-filter mr-2"></i>{{ libelleMoment ? `Points à vérifier : ${libelleMoment}` : 'Document complet : toutes les périodicités et les réponses validées' }}
         <span v-if="idsMoment && !idsMoment.length" class="block mt-1 text-red-700">Aucune périodicité de ce plan n'est rattachée à ce moment : signalez-le au superviseur.</span>
         <span v-if="isConsultationMode" class="ml-2 text-blue-700 font-normal">(consultation)</span>
       </div>

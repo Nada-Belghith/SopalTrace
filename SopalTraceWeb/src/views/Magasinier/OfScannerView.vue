@@ -24,6 +24,25 @@
         </div>
       </div>
 
+      <!-- Demandes des opérateurs : un clic ouvre l'OF -->
+      <div v-if="demandesParOf.length" class="bg-amber-50 border border-amber-200 rounded-2xl p-4 md:p-5 space-y-3">
+        <p class="text-[11px] font-black text-amber-700 uppercase tracking-widest flex items-center gap-2">
+          <i class="pi pi-bell"></i> Demandes des opérateurs : articles à scanner
+        </p>
+        <button v-for="d in demandesParOf" :key="d.numeroOf" @click="ouvrirOf(d.numeroOf)"
+                class="w-full text-left flex flex-col md:flex-row md:items-center gap-2 md:gap-4 bg-white border border-amber-200 hover:border-amber-400 rounded-xl px-4 py-3 transition-colors">
+          <span class="font-black text-amber-800 shrink-0">OF {{ d.numeroOf }}</span>
+          <span class="flex flex-wrap gap-1.5 flex-1">
+            <span v-for="a in d.articles" :key="a.id" class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-md text-xs font-bold">
+              {{ a.codeArticle }} · {{ a.designation }}
+            </span>
+          </span>
+          <span class="text-[11px] font-semibold text-slate-500 shrink-0">
+            Opérateur {{ d.articles[0].matriculeDemandeur }}<template v-if="d.articles[0].posteCode"> · poste {{ d.articles[0].posteCode }}</template>
+          </span>
+        </button>
+      </div>
+
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         <!-- Étape 1 : OF -->
         <div class="bg-white border border-slate-200 p-5 md:p-8 rounded-2xl md:rounded-3xl shadow-sm relative overflow-hidden group">
@@ -75,7 +94,7 @@
             </div>
             <p class="text-slate-500 text-[10px] md:text-[11px] font-bold italic flex items-center gap-1">
               <i class="pi pi-info-circle text-xs text-indigo-500"></i>
-              Formats : cd:ARTICLE/lot:LOT/rpt:RAPPORT/qty:QTE ou ARTICLE;LOT;RAPPORT;QTE
+              Formats : cd:ARTICLE/lot:LOT/rpt:RAPPORT ou ARTICLE;LOT;RAPPORT (rapport obligatoire) — un seul scan par n° de lot
             </p>
           </div>
         </div>
@@ -127,29 +146,50 @@
           <div v-if="preparation.motifIncomplet" class="px-6 py-3 bg-orange-50 border-b border-orange-100 text-sm font-semibold text-orange-700">
             Préparation incomplète : {{ preparation.motifIncomplet }}
           </div>
+          <!-- Articles demandés par l'opérateur pour cet OF : à scanner en priorité -->
+          <div v-if="demandesOfOuvert.length" class="px-6 py-4 bg-amber-50 border-b border-amber-200">
+            <p class="m-0 text-sm font-black text-amber-800 flex items-center gap-2">
+              <i class="pi pi-bell"></i> {{ demandesOfOuvert.length }} article(s) demandé(s) par l'opérateur à scanner
+            </p>
+            <ul class="m-0 mt-2 pl-0 list-none space-y-1">
+              <li v-for="d in demandesOfOuvert" :key="d.id" class="text-sm text-amber-900">
+                <strong>{{ d.codeArticle }}</strong> — {{ d.designation }}
+                <span class="text-xs text-amber-700"> · opérateur {{ d.matriculeDemandeur }}<template v-if="d.posteCode">, poste {{ d.posteCode }}</template>, {{ new Date(d.dateDemande).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) }}</span>
+              </li>
+            </ul>
+            <p v-if="preparation.scanSurDemande" class="m-0 mt-2 text-xs font-semibold text-amber-700">
+              Préparation terminée : seuls ces articles peuvent encore être scannés.
+            </p>
+          </div>
 
           <div class="divide-y divide-slate-100">
-            <div v-for="comp in preparation.composants" :key="comp.codeArticle" class="p-4 md:px-6 flex flex-col md:flex-row md:items-start gap-4"
-                 :class="comp.codeArticle === articleMisEnAvant ? 'bg-emerald-50/60' : ''">
+            <div v-for="comp in composantsTries" :key="comp.codeArticle" class="p-4 md:px-6 flex flex-col md:flex-row md:items-start gap-4"
+                 :class="comp.codeArticle === articleMisEnAvant ? 'bg-emerald-50/60' : comp.demandeParOperateur ? 'bg-amber-50/70 border-l-4 border-amber-400' : ''">
               <div class="md:w-1/3 flex items-start gap-3">
-                <i class="pi text-lg mt-0.5" :title="comp.servi ? 'Quantité requise servie' : comp.lots.length ? 'Quantité servie inférieure à la quantité requise' : ''"
-                   :class="comp.servi ? 'pi-check-circle text-emerald-500' : comp.lots.length ? 'pi-exclamation-circle text-orange-500' : 'pi-circle text-slate-300'"></i>
+                <i class="pi text-lg mt-0.5" :title="comp.servi ? 'Lot(s) scanné(s)' : 'Aucun lot scanné'"
+                   :class="comp.servi ? 'pi-check-circle text-emerald-500' : 'pi-circle text-slate-300'"></i>
                 <div>
                   <p class="text-slate-900 font-extrabold text-sm">{{ comp.designation }}</p>
                   <p class="text-xs font-bold text-slate-500">{{ comp.codeArticle }} · {{ comp.nature || 'Composant' }}</p>
+                  <span v-if="comp.demandeParOperateur" class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 bg-amber-100 text-amber-800 rounded-md text-[10px] font-black uppercase">
+                    <i class="pi pi-bell text-[9px]"></i> Demandé par l'opérateur
+                  </span>
                 </div>
               </div>
               <div class="md:w-40 text-sm">
-                <p class="text-[10px] font-black text-slate-400 uppercase">Requis / servi</p>
-                <p class="font-black" :class="comp.lots.length && !comp.servi ? 'text-orange-600' : 'text-slate-900'">{{ comp.quantiteRequise }} / {{ comp.quantiteServie ?? '—' }}</p>
+                <p class="text-[10px] font-black text-slate-400 uppercase">Besoin OF</p>
+                <p class="font-black text-slate-900">{{ comp.quantiteRequise }}</p>
               </div>
               <div class="flex-1 flex flex-wrap gap-2">
                 <span v-if="comp.lots.length === 0" class="text-xs font-semibold text-slate-400 italic">En attente de scan</span>
                 <span v-for="lot in comp.lots" :key="lot.id"
                       class="inline-flex items-center gap-2 px-3 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-700">
                   Lot {{ lot.numeroLot }}
-                  <span v-if="lot.quantite" class="text-slate-500">× {{ lot.quantite }}</span>
                   <span v-if="lot.rapportControle" class="text-indigo-600">QC {{ lot.rapportControle }}</span>
+                  <span v-if="lot.statutReception" :title="LIBELLES_RECEPTION[lot.statutReception]"
+                        class="px-1.5 rounded" :class="lot.statutReception === 'Q' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'">
+                    {{ lot.statutReception }}
+                  </span>
                   <button v-if="estEnCours" @click="retirer(lot)" title="Retirer ce scan" class="text-slate-400 hover:text-red-500">
                     <i class="pi pi-times text-[10px]"></i>
                   </button>
@@ -174,7 +214,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { confirmer } from '@/composables/useConfirmation';
 import { useAuthStore } from '@/stores/authStore';
 import magasinService from '@/services/magasinService';
@@ -188,14 +229,45 @@ const STATUTS = {
   TERMINE: { libelle: 'Préparation terminée', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
 };
 
+const LIBELLES_RECEPTION = {
+  A: 'Réception acceptée',
+  AD: 'Réception acceptée par dérogation',
+  Q: 'Réception pas encore contrôlée (scan confirmé)'
+};
+const INTERVALLE_DEMANDES_MS = 30000;
+
+const route = useRoute();
 const preparation = ref(null);
 const dernierScan = ref(null);
 const articleMisEnAvant = ref(null);
 const cameraVisible = ref(false);
 const cibleCamera = ref('');
+const demandes = ref([]);
+let minuterieDemandes = null;
 
 const estEnCours = computed(() => preparation.value?.statut === 'EN_COURS');
-const peutScanner = computed(() => estEnCours.value);
+// Préparation terminée : les articles demandés par un opérateur peuvent encore être scannés.
+const peutScanner = computed(() => estEnCours.value || preparation.value?.scanSurDemande === true);
+
+/** Demandes en attente regroupées par OF (les plus anciennes d'abord). */
+const demandesParOf = computed(() => {
+  const parOf = new Map();
+  for (const d of demandes.value) {
+    if (!parOf.has(d.numeroOf)) parOf.set(d.numeroOf, { numeroOf: d.numeroOf, articles: [] });
+    parOf.get(d.numeroOf).articles.push(d);
+  }
+  return [...parOf.values()];
+});
+
+/** Demandes en attente de l'OF ouvert (lien de l'e-mail, clic sur une demande ou scan de l'OF). */
+const demandesOfOuvert = computed(() => demandes.value.filter(d => d.numeroOf === preparation.value?.numeroOf));
+/** Articles demandés par l'opérateur en tête de liste. */
+const composantsTries = computed(() => [...(preparation.value?.composants || [])]
+  .sort((a, b) => Number(b.demandeParOperateur) - Number(a.demandeParOperateur)));
+
+const chargerDemandes = async () => {
+  try { demandes.value = await magasinService.getDemandes(); } catch { /* rappel non bloquant : réessayé au prochain passage */ }
+};
 const statut = computed(() => STATUTS[preparation.value?.statut] || STATUTS.EN_COURS);
 
 const afficher = (ok, message) => { dernierScan.value = { ok, message }; };
@@ -212,10 +284,14 @@ const scanOf = useScanDouchette({
     try {
       preparation.value = await magasinService.ouvrirPreparation(contenu);
       articleMisEnAvant.value = null;
-      afficher(true, preparation.value.statut === 'TERMINE'
-        ? `OF ${preparation.value.numeroOf} : préparation déjà terminée (consultation).`
-        : `OF ${preparation.value.numeroOf} prêt : scannez les composants.`);
-      if (estEnCours.value) scanComposant.focus();
+      await chargerDemandes();
+      const demandesOf = demandesOfOuvert.value.map(d => d.codeArticle);
+      afficher(true, demandesOf.length
+        ? `OF ${preparation.value.numeroOf} : scannez les articles demandés par l'opérateur (${demandesOf.join(', ')}).`
+        : preparation.value.statut === 'TERMINE'
+          ? `OF ${preparation.value.numeroOf} : préparation déjà terminée (consultation).`
+          : `OF ${preparation.value.numeroOf} prêt : scannez les composants.`);
+      if (peutScanner.value) scanComposant.focus();
     } catch (e) { echec(e); }
   }
 });
@@ -224,13 +300,34 @@ const scanComposant = useScanDouchette({
   estActif: () => peutScanner.value,
   onScan: async (contenu) => {
     try {
-      const resultat = await magasinService.scannerComposant(preparation.value.id, contenu);
+      let resultat;
+      try {
+        resultat = await magasinService.scannerComposant(preparation.value.id, contenu);
+      } catch (e) {
+        // 428 : réception pas encore contrôlée (Q), le magasinier confirme ou abandonne.
+        if (e.status !== 428) throw e;
+        const { confirme } = await confirmer({
+          titre: 'Réception pas encore contrôlée',
+          message: e.message,
+          libelleConfirmer: 'Scanner quand même',
+          libelleAnnuler: 'Ne pas scanner'
+        });
+        if (!confirme) {
+          afficher(false, 'Scan abandonné : réception pas encore contrôlée.');
+          return scanComposant.focus();
+        }
+        resultat = await magasinService.scannerComposant(preparation.value.id, contenu, true);
+      }
       preparation.value = resultat.preparation;
       articleMisEnAvant.value = resultat.codeArticle;
       afficher(true, `Lot ${resultat.lot.numeroLot} enregistré pour ${resultat.codeArticle}.`);
+      chargerDemandes();
     } catch (e) { echec(e); }
   }
 });
+
+/** Ouvre l'OF d'une demande (clic sur la demande ou lien de l'e-mail). */
+const ouvrirOf = (numeroOf) => scanOf.soumettre(numeroOf);
 
 const enCours = computed(() => scanOf.enCours.value || scanComposant.enCours.value);
 
@@ -251,9 +348,9 @@ const terminer = async () => {
   if (manquants.length > 0) {
     const reponse = await confirmer({
       titre: 'Préparation incomplète',
-      message: 'La quantité requise de ces composants n\'est pas servie. Indiquez le motif pour terminer quand même.',
-      details: manquants.map(c => `${c.codeArticle} (${c.quantiteServie ?? '—'} / ${c.quantiteRequise})`),
-      saisie: { libelle: 'Le motif', obligatoire: true, longueurMax: 300 },
+      message: 'Aucun lot n\'est scanné pour ces composants. Vous pouvez terminer quand même : l\'opérateur pourra vous les demander plus tard.',
+      details: manquants.map(c => `${c.codeArticle} — ${c.designation}`),
+      saisie: { libelle: 'Pourquoi ne sont-ils pas scannés ? (facultatif, ex. : rupture de stock)', obligatoire: false, longueurMax: 300 },
       libelleConfirmer: 'Terminer',
       libelleAnnuler: 'Continuer à scanner'
     });
@@ -298,5 +395,11 @@ const surScanCamera = (texte) => {
   (cibleCamera.value === 'OF' ? scanOf : scanComposant).soumettre(texte);
 };
 
-onMounted(() => scanOf.focus());
+onMounted(() => {
+  scanOf.focus();
+  chargerDemandes();
+  minuterieDemandes = setInterval(chargerDemandes, INTERVALLE_DEMANDES_MS);
+  if (typeof route.query.of === 'string' && route.query.of) ouvrirOf(route.query.of);
+});
+onUnmounted(() => clearInterval(minuterieDemandes));
 </script>

@@ -47,7 +47,7 @@ public class DictionnaireQualiteRepository : IDictionnaireQualiteRepository
         var normalized = libelle.Trim();
         // Recherche souple : ignore casse et espaces superflus
         return await _context.Set<TypeSection>().FirstOrDefaultAsync(t => 
-            t.Libelle.Trim().ToLower() == normalized.ToLower());
+            t.Libelle != null && t.Libelle.Trim().ToLower() == normalized.ToLower());
     }
 
     public Task AddTypeSectionAsync(TypeSection entite)

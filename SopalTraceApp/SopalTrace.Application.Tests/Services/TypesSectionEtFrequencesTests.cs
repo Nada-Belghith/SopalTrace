@@ -34,7 +34,7 @@ namespace SopalTrace.Application.Tests.Services
         }
 
         [Theory]
-        [InlineData(SectionTypes.Echantillonnage3789, true)]
+        [InlineData(SectionTypes.Echantillonnage, true)]
         [InlineData(SectionTypes.Echantillonnage2859, true)]
         [InlineData(SectionTypes.Echantillonnage3951, true)]
         [InlineData(SectionTypes.Reglage, false)]
@@ -74,8 +74,9 @@ namespace SopalTrace.Application.Tests.Services
         [Fact]
         public async Task Enregistrement_libelle_de_section_aligne_sur_le_type_et_la_periodicite()
         {
-            var poste = new TypeSection { Id = Guid.NewGuid(), TypeNormalise = SectionTypes.LotPoste, Libelle = "Contrôle par poste (1ère et dernière pièce)" };
-            var reglage = new TypeSection { Id = Guid.NewGuid(), TypeNormalise = SectionTypes.Reglage, Libelle = "Contrôle aux réglages" };
+            var poste = new TypeSection { Id = Guid.NewGuid(), TypeNormalise = SectionTypes.LotPoste,
+                Libelle = "Caractéristiques à contrôler au niveau du lot (OF) (la première et la dernière pièce pour chaque poste)" };
+            var reglage = new TypeSection { Id = Guid.NewGuid(), TypeNormalise = SectionTypes.Reglage, Libelle = "Caractéristiques à contrôler aux réglages" };
             var serie12 = new Periodicite { Id = Guid.NewGuid(), NbrPieces = 12, Unite = "SERIE", Actif = true };
             _dictionnaire.Setup(d => d.GetAllTypeSectionsAsync()).ReturnsAsync(new List<TypeSection> { poste, reglage });
             _dictionnaire.Setup(d => d.GetAllPeriodicitesAsync()).ReturnsAsync(new List<Periodicite> { serie12 });
@@ -86,9 +87,28 @@ namespace SopalTrace.Application.Tests.Services
 
             await ReferencesLignesQualite.CompleterAsync(new[] { sansTitre, avecPeriodicite, libre }, _dictionnaire.Object);
 
-            Assert.Equal("Caractéristiques à contrôler Contrôle par poste (1ère et dernière pièce)", sansTitre.LibelleSection);
-            Assert.Equal("Caractéristiques à contrôler Contrôle aux réglages (une série de 12 pièces)", avecPeriodicite.LibelleSection);
+            Assert.Equal("Caractéristiques à contrôler au niveau du lot (OF) (la première et la dernière pièce pour chaque poste)", sansTitre.LibelleSection);
+            Assert.Equal("Caractéristiques à contrôler aux réglages (une série de 12 pièces)", avecPeriodicite.LibelleSection);
             Assert.Equal("  Emballage  ", libre.LibelleSection);
+        }
+
+        [Fact]
+        public async Task Enregistrement_libelle_de_section_propre_au_plan_de_produit_fini()
+        {
+            var iso2859 = new TypeSection { Id = Guid.NewGuid(), TypeNormalise = SectionTypes.Echantillonnage2859,
+                Libelle = "Caractéristiques à contrôler par échantillonnage en cours de production",
+                LibelleProduitFini = "Contrôle Produit Fini par échantillonnage (selon ISO 2859-1 : Tableau 2-A, avec un NQA de 0,65)" };
+            _dictionnaire.Setup(d => d.GetAllTypeSectionsAsync()).ReturnsAsync(new List<TypeSection> { iso2859 });
+            _dictionnaire.Setup(d => d.GetAllPeriodicitesAsync()).ReturnsAsync(new List<Periodicite>());
+
+            var produitFini = new DocumentSection { TypeSectionId = iso2859.Id };
+            var assemblage = new DocumentSection { TypeSectionId = iso2859.Id };
+
+            await ReferencesLignesQualite.CompleterAsync(new[] { produitFini }, _dictionnaire.Object, TypesDocument.PlanProduitFini);
+            await ReferencesLignesQualite.CompleterAsync(new[] { assemblage }, _dictionnaire.Object, TypesDocument.PlanAssemblage);
+
+            Assert.Equal("Contrôle Produit Fini par échantillonnage (selon ISO 2859-1 : Tableau 2-A, avec un NQA de 0,65)", produitFini.LibelleSection);
+            Assert.Equal("Caractéristiques à contrôler par échantillonnage en cours de production", assemblage.LibelleSection);
         }
     }
 }

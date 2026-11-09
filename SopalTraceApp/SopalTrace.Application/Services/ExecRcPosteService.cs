@@ -9,6 +9,7 @@ using SopalTrace.Application.Interfaces.Execution;
 using SopalTrace.Application.Services.Execution;
 using SopalTrace.Domain.Entities;
 using SopalTrace.Domain.Exceptions;
+using Microsoft.Extensions.Logging;
 
 namespace SopalTrace.Application.Services
 {
@@ -25,13 +26,19 @@ namespace SopalTrace.Application.Services
         private readonly IExecRcPosteRepository _repository;
         private readonly IFormulaireStructureService _formulaireStructureService;
         private readonly IDemarragePosteRepository _demarrages;
+        private readonly IUserRepository _utilisateurs;
+        private readonly IEmailService _email;
+        private readonly ILogger<ExecRcPosteService> _logger;
 
         public ExecRcPosteService(IExecRcPosteRepository repository, IFormulaireStructureService formulaireStructureService,
-            IDemarragePosteRepository demarrages)
+            IDemarragePosteRepository demarrages, IUserRepository utilisateurs, IEmailService email, ILogger<ExecRcPosteService> logger)
         {
             _repository = repository;
             _formulaireStructureService = formulaireStructureService;
             _demarrages = demarrages;
+            _utilisateurs = utilisateurs;
+            _email = email;
+            _logger = logger;
         }
 
         /// <summary>Document du jour de production en cours (créé à la première ouverture).</summary>
@@ -125,8 +132,6 @@ namespace SopalTrace.Application.Services
                 throw new EtatExecutionInvalideException(
                     $"Les heures de l'équipe {equipe.Code} ont été modifiées depuis une autre tablette à {derniere.Value:HH:mm} : rechargez le document avant d'enregistrer.");
 
-            await VerifierQuantiteLanceeAsync(statut, request, equipe.Code, tranches);
-
             var maintenant = DateTime.Now;
             EnregistrerComptages(statut, request, matriculeOperateur, equipe.Code, tranches, maintenant);
             EnregistrerPiecesRealisees(statut, request.Reponses, matriculeOperateur, equipe.Code, tranches, maintenant);
@@ -138,14 +143,17 @@ namespace SopalTrace.Application.Services
         }
 
         /// <summary>
-        /// L'équipe en production valide ses heures sur le document du jour (au moins une heure de pièces réalisées
-        /// saisie) : sa tâche « contrôle au poste » est faite. Le document reste ouvert pour les équipes suivantes.
+        /// L'équipe en production valide ses heures sur le document du jour : sa tâche « contrôle au poste » est faite.
+        /// Chaque heure commencée est complète (pièces réalisées et défauts de chaque ligne, 0 s'il n'y en a pas) et les
+        /// pièces rebutées de l'équipe sont saisies (0 sinon). Un écart avec la quantité lancée ne bloque pas : le
+        /// responsable qualité en est informé par e-mail. Le document reste ouvert pour les équipes suivantes.
         /// </summary>
         public async Task<ExecRcPosteDto?> ValiderEquipeAsync(Guid execControleDocumentStatutId, string matriculeOperateur)
         {
-            var (statut, _, equipe, tranches) = await ContexteSaisieAsync(execControleDocumentStatutId);
+            var (statut, plan, equipe, tranches) = await ContexteSaisieAsync(execControleDocumentStatutId);
             if (!statut.ExecRcPosteReponses.Any(r => tranches.Contains(r.TrancheHoraire)))
                 throw new RegleMetierException($"Saisissez au moins les pièces réalisées d'une heure de l'équipe {equipe.Code} avant de valider.");
+            VerifierHeuresCompletes(statut, plan, equipe.Code, tranches);
 
             var posteCode = statut.PosteCode ?? "";
             var session = await SessionDuPosteAsync(statut);
@@ -167,8 +175,56 @@ namespace SopalTrace.Application.Services
                     MatriculeOperateur = matriculeOperateur
                 });
                 await _repository.SaveChangesAsync();
+                await SignalerEcartQuantiteAsync(statut, equipe.Code, matriculeOperateur);
             }
             return await GetPlanByStatutIdAsync(statut.Id);
+        }
+
+        /// <summary>
+        /// Heures de l'équipe commencées (une valeur saisie) : pièces réalisées et défauts de chaque ligne obligatoires
+        /// (0 s'il n'y a pas de défaut) ; pièces rebutées de l'équipe obligatoires (0 si aucune).
+        /// </summary>
+        private static void VerifierHeuresCompletes(ExecControleDocumentStatut statut, DocumentEntete plan, string equipe, HashSet<string> tranches)
+        {
+            var comptages = statut.ExecControleLigneReponses
+                .Where(r => r.ResultatType == ResultatsLigne.Comptage && tranches.Contains(r.TrancheHoraire!)).ToList();
+            var realisees = statut.ExecRcPosteReponses.Where(r => tranches.Contains(r.TrancheHoraire)).Select(r => r.TrancheHoraire).ToHashSet();
+            var lignes = plan.DocumentLignes.Select(l => l.Id).ToList();
+
+            var incompletes = realisees.Concat(comptages.Select(c => c.TrancheHoraire!)).Distinct()
+                .Where(t => !realisees.Contains(t) || lignes.Any(l => !comptages.Any(c => c.DocumentLigneId == l && c.TrancheHoraire == t)))
+                .OrderBy(t => t, StringComparer.Ordinal)
+                .ToList();
+            if (incompletes.Count > 0)
+                throw new RegleMetierException(
+                    $"Heures incomplètes ({string.Join(", ", incompletes.Select(LibelleTranche))}) : pour chaque heure, saisissez les pièces réalisées et les défauts de chaque ligne (0 s'il n'y en a pas).");
+            if (!statut.ExecRcPosteBilans.Any(b => b.Equipe == equipe))
+                throw new RegleMetierException($"Saisissez les pièces rebutées de l'équipe {equipe} (0 s'il n'y en a pas) avant de valider.");
+        }
+
+        /// <summary>« 06-07 » → « 06 h – 07 h ».</summary>
+        private static string LibelleTranche(string tranche)
+        {
+            var p = tranche.Split('-');
+            return p.Length == 2 ? $"{p[0]} h – {p[1]} h" : tranche;
+        }
+
+        /// <summary>
+        /// Pièces conformes cumulées du poste (tous les jours de l'OF) différentes de la quantité lancée : le
+        /// responsable qualité est prévenu par e-mail. Un envoi en échec ne bloque pas la validation.
+        /// </summary>
+        private async Task SignalerEcartQuantiteAsync(ExecControleDocumentStatut statut, string equipe, string matricule)
+        {
+            var (autres, quantiteLancee) = await AutresDocumentsEtQuantiteAsync(statut);
+            var cumul = autres + PiecesConformes(statut);
+            if (quantiteLancee <= 0 || cumul == quantiteLancee) return;
+
+            var numeroOf = await _repository.GetNumeroOfAsync(statut.ExecControleOfId) ?? "";
+            foreach (var email in await _utilisateurs.GetEmailsByRoleAsync(RolesApp.ResponsableQualite))
+            {
+                try { await _email.SendEcartQuantiteLanceeEmailAsync(email, numeroOf, statut.PosteCode ?? "", equipe, cumul, quantiteLancee, matricule); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Écart de quantité de l'OF {NumeroOf} : e-mail non envoyé à {Email}.", numeroOf, email); }
+            }
         }
 
         public async Task<bool> CloturerTousLesDocumentsAsync(Guid execControleOfId, string posteCode)
@@ -287,31 +343,6 @@ namespace SopalTrace.Application.Services
         private static int PiecesConformes(ExecControleDocumentStatut s) => CalculerBilan(
             s.ExecControleLigneReponses.Where(r => r.ResultatType == ResultatsLigne.Comptage), s.ExecRcPosteReponses,
             s.ExecRcPosteBilans.Sum(b => b.NbPiecesRebutees)).NbPieceConforme;
-
-        /// <summary>
-        /// Un poste ne peut pas déclarer plus de pièces conformes que la quantité lancée de l'OF : le cumul de tous
-        /// les documents du poste (tous les jours de l'OF), saisie en cours comprise, est vérifié avant d'enregistrer.
-        /// </summary>
-        private async Task VerifierQuantiteLanceeAsync(ExecControleDocumentStatut statut, ExecRcPosteDto request, string equipe,
-            HashSet<string> tranches)
-        {
-            // Document après la saisie : heures des autres équipes inchangées, heures de l'équipe remplacées.
-            var defauts = statut.ExecControleLigneReponses
-                    .Where(r => r.ResultatType == ResultatsLigne.Comptage && !tranches.Contains(r.TrancheHoraire!)).Sum(r => r.Quantite ?? 0)
-                + request.Lignes.SelectMany(l => l.Heures).GroupBy(h => (h.DocLigneId, h.TrancheHoraire)).Sum(g => g.Last().NbNcParHeure);
-            var realisees = statut.ExecRcPosteReponses.Where(r => !tranches.Contains(r.TrancheHoraire)).Sum(r => r.TotalRealiseHeure)
-                + request.Reponses.GroupBy(r => r.TrancheHoraire).Sum(g => g.Last().TotalRealiseHeure);
-            var rebutees = statut.ExecRcPosteBilans.Where(b => b.Equipe != equipe).Sum(b => b.NbPiecesRebutees)
-                + (request.NbPiecesRebuteesEquipe ?? statut.ExecRcPosteBilans.FirstOrDefault(b => b.Equipe == equipe)?.NbPiecesRebutees ?? 0);
-            var conformesDocument = Math.Max(0, realisees + defauts - rebutees);
-
-            var (autres, quantiteLancee) = await AutresDocumentsEtQuantiteAsync(statut);
-            var cumul = autres + conformesDocument;
-            if (quantiteLancee > 0 && cumul > quantiteLancee && cumul > autres + PiecesConformes(statut))
-                throw new RegleMetierException(
-                    $"Pièces conformes cumulées sur le poste {statut.PosteCode} : {cumul}, au-delà de la quantité lancée de l'OF ({quantiteLancee}). " +
-                    "Vérifiez les pièces réalisées et rebutées ; si la quantité est réelle, signalez-le au superviseur.");
-        }
 
         private async Task<(int AutresConformes, int QuantiteLancee)> AutresDocumentsEtQuantiteAsync(ExecControleDocumentStatut statut)
         {

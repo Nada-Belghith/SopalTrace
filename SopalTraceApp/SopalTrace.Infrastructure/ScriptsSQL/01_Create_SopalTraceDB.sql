@@ -120,9 +120,7 @@ CREATE TABLE dbo.NatureArticle (
     Libelle VARCHAR(100) NOT NULL,
     -- Pas d'origine ici : une même nature peut regrouper des articles fabriqués et achetés
     -- (ex. VOLANT). L'origine est portée par l'article (Article.Origin).
-    Actif   BIT          NOT NULL DEFAULT 1,
-    -- Un seul plan générique pour toute la nature (pas de plan par article)
-    PlanGenerique BIT    NOT NULL DEFAULT 0
+    Actif   BIT          NOT NULL DEFAULT 1
 );
 GO
 
@@ -209,14 +207,17 @@ CREATE TABLE dbo.TypeSection (
     Id                UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWSEQUENTIALID(),
     -- TypeNormalise : identifiant unique et source de vérité pour la logique applicative (C# + Vue.js).
     -- Remplace l'ancien 'Code' (redondant) et les 4 fallbacks fragiles de DetecterTypeSection().
-    -- Valeurs possibles : 'REGLAGE' | 'REGLAGE_PROD' | 'ECHANTILLONNAGE_3789' | 'ECHANTILLONNAGE_2859' | 'ECHANTILLONNAGE_3951'
+    -- Valeurs possibles : 'REGLAGE' | 'REGLAGE_PROD' | 'ECHANTILLONNAGE' | 'ECHANTILLONNAGE_2859' | 'ECHANTILLONNAGE_3951'
     --                     | 'LOT_POSTE' | 'LOT_OF' | 'TOUS_PIECES'
     -- Le type de section porte seul la règle de contrôle (réglage, échantillonnage selon norme, lot, 100 %) ;
     -- la périodicité, facultative pour tous les types, est choisie sur la section (Document_Section.PeriodiciteId).
     TypeNormalise     VARCHAR(50)  NOT NULL UNIQUE,
-    -- Libelle : texte fixe affiché à l'opérateur, récupéré directement depuis cette table.
-    Libelle           VARCHAR(100) NOT NULL,
-    Actif             BIT          NOT NULL DEFAULT 1
+    -- Libelle : titre complet de la section dans les plans, affiché tel quel ; NULL = type non proposé dans les plans.
+    Libelle           VARCHAR(300) NULL,
+    -- Titre de la section dans un plan de produit fini ; NULL = type non proposé dans les plans de produit fini.
+    LibelleProduitFini VARCHAR(300) NULL,
+    Actif             BIT          NOT NULL DEFAULT 1,
+    CONSTRAINT CK_TypeSection_UnTitre CHECK (Libelle IS NOT NULL OR LibelleProduitFini IS NOT NULL)
 );
 GO
 
@@ -1171,12 +1172,44 @@ CREATE TABLE dbo.Mag_PreparationOF_Lot (
     QualityControlReport VARCHAR(100) NULL,
     -- Contenu brut lu par la douchette, conservé pour la traçabilité.
     ScannedContent  NVARCHAR(300) NULL,
-    DateScan        DATETIME2(3)     DEFAULT SYSDATETIME()
+    DateScan        DATETIME2(3)     DEFAULT SYSDATETIME(),
+    -- Statut de contrôle de la réception au moment du scan (A, AD ou Q confirmé) ; NULL pour un semi-fini (lot = n° d'OF).
+    StatutReception VARCHAR(2) NULL
 );
 GO
 
 -- Un même lot n'est enregistré qu'une fois par article dans une préparation (double scan → 409).
 CREATE UNIQUE INDEX UX_MagPreparationOFLot_Lot ON dbo.Mag_PreparationOF_Lot (PreparationOFId, CodeArticle, NumeroLotScanne);
+GO
+
+-- Copie Sage : réceptions des achats. Le n° de réception est le n° de lot des composants achetés ; un même n° peut
+-- couvrir plusieurs articles reçus ensemble, jamais deux réceptions d'un même article.
+-- Contrôle qualité : Q = pas encore contrôlé, A = accepté, AD = accepté par dérogation, R = refusé.
+CREATE TABLE dbo.Reception (
+    NumeroReception VARCHAR(100) NOT NULL,
+    CodeArticle     VARCHAR(30)  NOT NULL REFERENCES dbo.Article(CodeArticle),
+    DateReception   DATETIME2(3) NULL,
+    Quantite        DECIMAL(18,3) NULL,
+    StatutControle  VARCHAR(2)   NOT NULL DEFAULT 'Q' CHECK (StatutControle IN ('Q','A','AD','R')),
+    CONSTRAINT PK_Reception PRIMARY KEY (NumeroReception, CodeArticle)
+);
+GO
+
+-- Demande de l'opérateur au magasin : un article de la nomenclature de l'OF à scanner. Servie au scan d'un lot de l'article.
+CREATE TABLE dbo.Mag_DemandeScan (
+    Id                 UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWSEQUENTIALID(),
+    NumeroOF           VARCHAR(30)  NOT NULL REFERENCES dbo.MFGHEAD_OrdreFabrication(NumeroOF),
+    CodeArticle        VARCHAR(30)  NOT NULL REFERENCES dbo.Article(CodeArticle),
+    PosteCode          VARCHAR(30)  NULL,
+    MatriculeDemandeur VARCHAR(20)  NOT NULL REFERENCES dbo.AUTILIS(USR_0),
+    DateDemande        DATETIME2(3) NOT NULL DEFAULT SYSDATETIME(),
+    Statut             VARCHAR(20)  NOT NULL DEFAULT 'EN_ATTENTE' CHECK (Statut IN ('EN_ATTENTE','SERVIE')),
+    DateServie         DATETIME2(3) NULL
+);
+GO
+
+-- Une seule demande en attente par article d'un OF.
+CREATE UNIQUE INDEX UX_MagDemandeScan_EnAttente ON dbo.Mag_DemandeScan (NumeroOF, CodeArticle) WHERE Statut = 'EN_ATTENTE';
 GO
 
 CREATE TABLE dbo.Mag_ExpeditionBL (

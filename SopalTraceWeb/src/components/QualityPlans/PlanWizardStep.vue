@@ -69,17 +69,6 @@
           </div>
         </div>
 
-        <!-- MESSAGE BLOCAGE POUR ARTICLE GÉNÉRIQUE -->
-        <div v-if="wizard.isGenerique.value" class="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-xl animate-in fade-in flex gap-3">
-          <div class="shrink-0 mt-0.5">
-            <i class="pi pi-info-circle text-lg text-blue-600"></i>
-          </div>
-          <div>
-            <p class="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Article Générique</p>
-            <p class="text-xs font-semibold text-blue-800 leading-relaxed">La nature de cet article est pilotée par un plan de contrôle Maître (Générique). Il n'est pas nécessaire d'instancier un plan de fabrication spécifique.</p>
-          </div>
-        </div>
-
         <!-- MESSAGE BLOCAGE POUR PISTON / PF -->
         <div v-if="wizard.isPlanCreationBlocked.value" class="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl animate-in fade-in flex gap-3">
           <div class="shrink-0 mt-0.5">
@@ -93,7 +82,7 @@
       </div>
 
       <!-- 2. CHOIX DE L'OPÉRATION (Affiché si article valide ET NON générique ET NON bloqué) -->
-      <div v-if="wizard.isArticleValid.value && !wizard.isGenerique.value && !wizard.isPlanCreationBlocked.value" class="animate-in fade-in slide-in-from-bottom-4 pt-4 border-t border-slate-100">
+      <div v-if="wizard.isArticleValid.value && !wizard.isPlanCreationBlocked.value" class="animate-in fade-in slide-in-from-bottom-4 pt-4 border-t border-slate-100">
         <h3 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4">
           <i class="pi pi-cog mr-1.5"></i> 2. Choix de l'opération
         </h3>
@@ -116,7 +105,7 @@
 
       <!-- 2b. CHOIX DU POSTE (uniquement pour les articles qui le nécessitent, ex: Auto Soupape PF) -->
       <div
-        v-if="wizard.isArticleValid.value && !wizard.isGenerique.value && wizard.operationCode.value && wizard.requiertPoste?.value"
+        v-if="wizard.isArticleValid.value && wizard.operationCode.value && wizard.requiertPoste?.value"
         class="animate-in fade-in slide-in-from-bottom-4 pt-4 border-t border-slate-100"
       >
         <h3 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4">
@@ -143,7 +132,7 @@
 
       <!-- 2c. CHOIX DE LA FAMILLE (Uniquement pour PF) -->
       <div
-        v-if="wizard.isArticleValid.value && !wizard.isGenerique.value && wizard.operationCode.value && wizard.requiertFamille?.value"
+        v-if="wizard.isArticleValid.value && wizard.operationCode.value && wizard.requiertFamille?.value"
         class="animate-in fade-in slide-in-from-bottom-4 pt-4 border-t border-slate-100"
       >
         <h3 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4">
@@ -170,7 +159,7 @@
 
       <!-- 2d. RÉF. FORMULAIRE PRC (structure des colonnes) -->
       <div
-        v-if="wizard.isArticleValid.value && !wizard.isGenerique.value && !wizard.isPlanCreationBlocked.value && wizard.operationCode.value"
+        v-if="wizard.isArticleValid.value && !wizard.isPlanCreationBlocked.value && wizard.operationCode.value"
         class="animate-in fade-in slide-in-from-bottom-4 pt-4 border-t border-slate-100"
       >
         <div class="bg-blue-50 border border-blue-100 p-4 rounded-xl flex flex-col md:flex-row gap-4 shadow-inner">
@@ -196,7 +185,7 @@
       </div>
 
       <!-- 3. MÉTHODE DE CRÉATION (Bloqué si l'opération n'est pas choisie OU si article générique/bloqué) -->
-      <div v-if="!wizard.isGenerique.value && !wizard.isPlanCreationBlocked.value" :class="(wizard.operationCode.value && (!wizard.requiertPoste?.value || wizard.posteCode?.value) && (!wizard.requiertFamille?.value || wizard.familleCode?.value)) ? 'opacity-100' : 'opacity-40 pointer-events-none'" class="transition-opacity duration-300 pt-4 border-t border-slate-100">
+      <div v-if="!wizard.isPlanCreationBlocked.value" :class="(wizard.operationCode.value && (!wizard.requiertPoste?.value || wizard.posteCode?.value) && (!wizard.requiertFamille?.value || wizard.familleCode?.value)) ? 'opacity-100' : 'opacity-40 pointer-events-none'" class="transition-opacity duration-300 pt-4 border-t border-slate-100">
         <h3 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4">
           <i class="pi pi-sitemap mr-1.5"></i> 3. Méthode de création
         </h3>

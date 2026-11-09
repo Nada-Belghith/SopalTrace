@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace SopalTrace.Domain.Entities;
@@ -9,7 +9,9 @@ public partial class TypeSection
 
     public string TypeNormalise { get; set; } = null!;
 
-    public string Libelle { get; set; } = null!;
+    public string? Libelle { get; set; }
+
+    public string? LibelleProduitFini { get; set; }
 
     public bool Actif { get; set; }
 

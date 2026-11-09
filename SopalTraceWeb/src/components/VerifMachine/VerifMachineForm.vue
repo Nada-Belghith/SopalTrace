@@ -4,9 +4,7 @@
     <ConfirmDialog />
 
     <VerifMachineHeader 
-      :isReadOnly="props.isReadOnly"
-      @machine-changed="onMachineChange"
-      @import-excel="handleExcelImport"
+      :isReadOnly="props.isReadOnly"      @import-excel="handleExcelImport"
       @configure-columns="showColumnModal = true"
       @nom-blur="onNomBlur"
     />
@@ -377,13 +375,6 @@ const onCancel = () => {
 };
 
 const selectedMachineCode = ref('');
-
-const onMachineChange = async (machineCode) => {
-  if (machineCode) {
-    selectedMachineCode.value = machineCode;
-    await store.initialiserPlan(machineCode);
-  }
-};
 
 // Synchroniser le code machine local avec le store
 watch(() => store.entete.machineCode, (newVal) => {

@@ -105,6 +105,9 @@ namespace SopalTrace.Infrastructure.Repositories.Execution
                 .FirstOrDefaultAsync();
         }
 
+        public async Task<string?> GetNumeroOfAsync(Guid execControleOfId) =>
+            await _context.ExecControleOfs.Where(e => e.Id == execControleOfId).Select(e => e.NumeroOf).FirstOrDefaultAsync();
+
         public async Task<ExecControleDocumentStatut?> GetStatutByIdWithDetailsAsync(Guid id)
         {
             return await _context.ExecControleDocumentStatuts

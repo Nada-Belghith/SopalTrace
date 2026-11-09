@@ -19,4 +19,10 @@ public interface IEmailService
 
     /// <summary>Notification d'une demande à traiter. L'e-mail n'est qu'un rappel : la file des demandes est dans l'application.</summary>
     Task SendAccessRequestToAdminEmailAsync(string toEmail, string nomEmploye, string matricule, string intituleMetier, string lienDemandes);
+
+    /// <summary>Demande de l'opérateur au magasin : articles de la nomenclature de l'OF à scanner, avec le lien vers l'OF.</summary>
+    /// <summary>Pièces conformes du poste différentes de la quantité lancée à la validation des heures d'une équipe.</summary>
+    Task SendEcartQuantiteLanceeEmailAsync(string toEmail, string numeroOf, string posteCode, string equipe, int piecesConformes, int quantiteLancee, string matricule);
+
+    Task SendDemandeScanEmailAsync(string toEmail, string numeroOf, IReadOnlyList<string> articles, string matriculeDemandeur, string? posteCode, string lienOf);
 }

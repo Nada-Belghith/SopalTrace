@@ -91,7 +91,7 @@ public class DocumentService : IDocumentService
         NommerAvecVersion(entite);
 
         await SyncExtraColonnesAsync(entite, formulaireId);
-        await CompleterReferencesAsync(entite.DocumentSections);
+        await CompleterReferencesAsync(entite);
         await PersisterNouveauDocumentAsync(entite);
 
         return entite.Id;
@@ -127,7 +127,7 @@ public class DocumentService : IDocumentService
         NommerAvecVersion(nouveauDoc);
 
         await SyncExtraColonnesAsync(nouveauDoc, formulaireId, colonnesPrecedentes);
-        await CompleterReferencesAsync(nouveauDoc.DocumentSections);
+        await CompleterReferencesAsync(nouveauDoc);
         await PersisterNouveauDocumentAsync(nouveauDoc);
 
         return nouveauDoc.Id;
@@ -148,7 +148,7 @@ public class DocumentService : IDocumentService
             isCorrectionMineure: true);
 
         MergerSections(doc, request.Sections);
-        await CompleterReferencesAsync(doc.DocumentSections);
+        await CompleterReferencesAsync(doc);
 
         await _unitOfWork.DocumentEnteteRepository.UpdateAsync(doc);
         await _unitOfWork.CommitAsync();
@@ -385,8 +385,9 @@ public class DocumentService : IDocumentService
     }
 
     /// <summary>Rattache ou crée les référentiels des lignes (caractéristiques, moyens, instruments).</summary>
-    private Task CompleterReferencesAsync(ICollection<DocumentSection> sections)
-        => ReferencesLignesQualite.CompleterAsync(sections, _unitOfWork.DictionnaireQualiteRepository);
+    private Task CompleterReferencesAsync(DocumentEntete document)
+        => ReferencesLignesQualite.CompleterAsync(document.DocumentSections, _unitOfWork.DictionnaireQualiteRepository,
+            document.TypeDocumentCode);
 
     /// <summary>Ajoute l'entité en base et commite.</summary>
     private async Task PersisterNouveauDocumentAsync(DocumentEntete entite)

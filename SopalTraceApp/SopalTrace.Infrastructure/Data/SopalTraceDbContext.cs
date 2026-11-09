@@ -108,6 +108,10 @@ public partial class SopalTraceDbContext : DbContext
 
     public virtual DbSet<MagPreparationOfLot> MagPreparationOfLots { get; set; }
 
+    public virtual DbSet<MagDemandeScan> MagDemandeScans { get; set; }
+
+    public virtual DbSet<Reception> Receptions { get; set; }
+
     public virtual DbSet<MfgheadOrdreFabrication> MfgheadOrdreFabrications { get; set; }
 
     public virtual DbSet<MfgmatBesoinOf> MfgmatBesoinOfs { get; set; }
@@ -1872,6 +1876,46 @@ public partial class SopalTraceDbContext : DbContext
             entity.HasOne(d => d.PreparationOf).WithMany(p => p.MagPreparationOfLots)
                 .HasForeignKey(d => d.PreparationOfid)
                 .HasConstraintName("FK__Mag_Prepa__Prepa__351DDF8C");
+            entity.Property(e => e.StatutReception)
+                .HasMaxLength(2)
+                .IsUnicode(false);
+        });
+
+        modelBuilder.Entity<Reception>(entity =>
+        {
+            entity.HasKey(e => new { e.NumeroReception, e.CodeArticle }).HasName("PK_Reception");
+
+            entity.ToTable("Reception");
+
+            entity.Property(e => e.NumeroReception).HasMaxLength(100).IsUnicode(false);
+            entity.Property(e => e.CodeArticle).HasMaxLength(30).IsUnicode(false);
+            entity.Property(e => e.DateReception).HasPrecision(3);
+            entity.Property(e => e.Quantite).HasColumnType("decimal(18, 3)");
+            entity.Property(e => e.StatutControle).HasMaxLength(2).IsUnicode(false).HasDefaultValue("Q");
+
+            entity.HasOne(d => d.CodeArticleNavigation).WithMany()
+                .HasForeignKey(d => d.CodeArticle)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<MagDemandeScan>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+
+            entity.ToTable("Mag_DemandeScan");
+
+            entity.Property(e => e.Id).HasDefaultValueSql("(newsequentialid())");
+            entity.Property(e => e.NumeroOf).HasColumnName("NumeroOF").HasMaxLength(30).IsUnicode(false);
+            entity.Property(e => e.CodeArticle).HasMaxLength(30).IsUnicode(false);
+            entity.Property(e => e.PosteCode).HasMaxLength(30).IsUnicode(false);
+            entity.Property(e => e.MatriculeDemandeur).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.DateDemande).HasPrecision(3).HasDefaultValueSql("(sysdatetime())");
+            entity.Property(e => e.Statut).HasMaxLength(20).IsUnicode(false).HasDefaultValue("EN_ATTENTE");
+            entity.Property(e => e.DateServie).HasPrecision(3);
+
+            entity.HasOne(d => d.CodeArticleNavigation).WithMany()
+                .HasForeignKey(d => d.CodeArticle)
+                .OnDelete(DeleteBehavior.ClientSetNull);
         });
 
         modelBuilder.Entity<MfgheadOrdreFabrication>(entity =>
@@ -2979,7 +3023,10 @@ public partial class SopalTraceDbContext : DbContext
             entity.Property(e => e.Id).HasDefaultValueSql("(newsequentialid())");
             entity.Property(e => e.Actif).HasDefaultValue(true);
             entity.Property(e => e.Libelle)
-                .HasMaxLength(100)
+                .HasMaxLength(300)
+                .IsUnicode(false);
+            entity.Property(e => e.LibelleProduitFini)
+                .HasMaxLength(300)
                 .IsUnicode(false);
             entity.Property(e => e.TypeNormalise)
                 .HasMaxLength(50)

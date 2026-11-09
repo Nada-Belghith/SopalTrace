@@ -175,6 +175,41 @@ public class EmailService : IEmailService
         return EnvoyerAsync(toEmail, $"SopalTrace — Demande d'accès de {nomEmploye}", Gabarit("Nouvelle demande d'accès", "Administrateur", corps), isHtml: true);
     }
 
+    public Task SendDemandeScanEmailAsync(string toEmail, string numeroOf, IReadOnlyList<string> articles, string matriculeDemandeur, string? posteCode, string lienOf)
+    {
+        var liste = string.Concat(articles.Select(a => $"<li style='margin:2px 0;'>{Echapper(a)}</li>"));
+        var corps = $@"
+      <p style='color:#475569; font-size:14px; line-height:1.7;'>
+        L'opérateur <strong>{Echapper(matriculeDemandeur)}</strong>{(string.IsNullOrWhiteSpace(posteCode) ? "" : $" (poste {Echapper(posteCode)})")}
+        demande le scan de ces articles pour l'OF <strong>{Echapper(numeroOf)}</strong> :
+      </p>
+      <div style='background:#f1f5f9; border-left:4px solid #2563eb; border-radius:8px; padding:14px 18px; margin:20px 0;'>
+        <ul style='margin:0; padding-left:18px; color:#1e293b; font-size:14px;'>{liste}</ul>
+      </div>
+      {Bouton(lienOf, "Ouvrir l'OF")}
+      <p style='color:#94a3b8; font-size:12px;'>Les demandes en attente sont aussi listées sur l'écran « Préparation des OF ».</p>";
+        return EnvoyerAsync(toEmail, $"SopalTrace — Articles à scanner pour l'OF {numeroOf}", Gabarit("Demande de scan au magasin", "Magasinier", corps), isHtml: true);
+    }
+
+    public Task SendEcartQuantiteLanceeEmailAsync(string toEmail, string numeroOf, string posteCode, string equipe, int piecesConformes, int quantiteLancee, string matricule)
+    {
+        var ecart = piecesConformes - quantiteLancee;
+        var sens = ecart > 0 ? $"{ecart} pièce(s) de plus" : $"{-ecart} pièce(s) de moins";
+        var corps = $@"
+      <p style='color:#475569; font-size:14px; line-height:1.7;'>
+        L'équipe <strong>{Echapper(equipe)}</strong> a validé ses heures du contrôle au poste <strong>{Echapper(posteCode)}</strong>
+        de l'OF <strong>{Echapper(numeroOf)}</strong> (opérateur {Echapper(matricule)}) avec un écart sur la quantité lancée :
+      </p>
+      <div style='background:#fff7ed; border-left:4px solid #ea580c; border-radius:8px; padding:14px 18px; margin:20px 0; color:#1e293b; font-size:14px;'>
+        Pièces conformes cumulées du poste : <strong>{piecesConformes}</strong><br/>
+        Quantité lancée de l'OF : <strong>{quantiteLancee}</strong><br/>
+        Écart : <strong>{sens}</strong>
+      </div>
+      <p style='color:#94a3b8; font-size:12px;'>La validation n'a pas été bloquée : vérifiez les pièces réalisées et rebutées avec l'équipe si nécessaire.</p>";
+        return EnvoyerAsync(toEmail, $"SopalTrace — Écart de quantité sur l'OF {numeroOf} (poste {posteCode})",
+            Gabarit("Écart sur la quantité lancée", "Responsable qualité", corps), isHtml: true);
+    }
+
     private static string Echapper(string? texte) => System.Net.WebUtility.HtmlEncode(texte ?? string.Empty);
 
     private static string Bouton(string lien, string libelle) => $@"

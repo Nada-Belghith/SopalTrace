@@ -219,12 +219,13 @@ public class AssemblageExecutionService : IAssemblageExecutionService
         return statut.Id;
     }
 
-    public async Task<IEnumerable<DocumentStatutDto>> GetDocumentsAssemblageStatusAsync(Guid execControleOfId, string? equipe = null)
+    public async Task<IEnumerable<DocumentStatutDto>> GetDocumentsAssemblageStatusAsync(Guid execControleOfId, string? equipe = null, bool tous = false)
     {
         // Documents de l'équipe demandée (par défaut la seule équipe ouverte sur l'OF). Sans équipe ouverte (OF
-        // clôturé, ou toutes les équipes ont terminé) : tous les documents de l'OF, en consultation.
-        var ouvertes = await _demarrages.GetSessionsOuvertesAsync(execControleOfId);
-        var session = !string.IsNullOrWhiteSpace(equipe)
+        // clôturé, ou toutes les équipes ont terminé), ou si tous sont demandés : tous les documents de l'OF, en
+        // consultation (les documents appartiennent à l'OF, quels que soient l'équipe et le poste).
+        var ouvertes = tous ? new List<ExecControleOfSession>() : await _demarrages.GetSessionsOuvertesAsync(execControleOfId);
+        var session = tous ? null : !string.IsNullOrWhiteSpace(equipe)
             ? ouvertes.FirstOrDefault(s => string.Equals(s.Equipe, equipe.Trim(), StringComparison.OrdinalIgnoreCase))
             : ouvertes.Count == 1 ? ouvertes[0] : null;
         var statuts = session != null

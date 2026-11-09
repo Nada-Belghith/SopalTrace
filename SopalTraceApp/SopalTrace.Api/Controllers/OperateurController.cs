@@ -203,9 +203,9 @@ public class OperateurController : ControllerBase
     }
 
     [HttpGet("of/{execControleOfId:guid}/assemblage-documents")]
-    public async Task<IActionResult> GetDocumentsAssemblageStatus(Guid execControleOfId, [FromQuery, StringLength(10)] string? equipe = null)
+    public async Task<IActionResult> GetDocumentsAssemblageStatus(Guid execControleOfId, [FromQuery, StringLength(10)] string? equipe = null, [FromQuery] bool tous = false)
     {
-        return Ok(await _assemblageExecutionService.GetDocumentsAssemblageStatusAsync(execControleOfId, equipe));
+        return Ok(await _assemblageExecutionService.GetDocumentsAssemblageStatusAsync(execControleOfId, equipe, tous));
     }
 
     [HttpPut("assemblage-documents/{statutId:guid}/terminer")]

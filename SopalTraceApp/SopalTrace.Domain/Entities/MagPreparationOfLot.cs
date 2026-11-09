@@ -21,6 +21,9 @@ public partial class MagPreparationOfLot
 
     public DateTime? DateScan { get; set; }
 
+    /// <summary>Statut de contrôle de la réception au scan (A, AD, Q confirmé) ; null hors composant acheté.</summary>
+    public string? StatutReception { get; set; }
+
     public virtual Article CodeArticleNavigation { get; set; } = null!;
 
     public virtual MagPreparationOf PreparationOf { get; set; } = null!;

@@ -32,6 +32,14 @@ export default {
   getDocuments(execControleOfId, equipe = null) {
     return apiClient.get(`/Operateur/of/${execControleOfId}/assemblage-documents`, { params: { equipe: equipe || undefined } })
   },
+  /** Résultats d'assemblage d'un document (mêmes valeurs que la fiche PDF) : { champs, sections[{ champs, lignes }] }. */
+  getResultatsAssemblage(statutId) {
+    return apiClient.get(`/operateur/plan-assemblage/${statutId}/resultats`)
+  },
+  /** Tous les documents de l'OF, toutes équipes et tous postes confondus (consultation). */
+  getDocumentsOf(execControleOfId) {
+    return apiClient.get(`/Operateur/of/${execControleOfId}/assemblage-documents`, { params: { tous: true } })
+  },
 
   // ── Vérifications machine du poste (par moment) ──
   /** @param {'DEMARRAGE'|'APRES_PAUSE'|'FIN_POSTE'} periodicite */

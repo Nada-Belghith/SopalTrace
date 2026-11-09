@@ -350,7 +350,7 @@ const { handleSaveDirect, handleSaveCorrection, handleSaveNewVersion } = useDocu
   callbacks: {
     validateForm: async () => {
       if (!store.entete.familleProduitFiniCode) {
-        toast.warn('La famille de produit est obligatoire.', 'Champs requis');
+        toast.warn('Choisissez la réf. formulaire : elle fixe la famille de produit fini.', 'Champs requis');
         return false;
       }
       if (!validerSaisieValeurs()) return false;

@@ -6,7 +6,8 @@ public interface IMagasinService
 {
     Task<PreparationDto> GetOfAsync(string scanOuNumero);
     Task<PreparationDto> OuvrirPreparationAsync(string scanOuNumero);
-    Task<ScanPreparationDto> ScannerComposantAsync(Guid preparationId, string contenu);
+    Task<ScanPreparationDto> ScannerComposantAsync(Guid preparationId, string contenu, bool confirmerNonControle = false);
+    Task<List<DemandeScanDto>> GetDemandesEnAttenteAsync();
     Task<PreparationDto> RetirerLotAsync(Guid preparationId, Guid lotId);
     Task<PreparationDto> TerminerPreparationAsync(Guid preparationId, string? motif);
     Task<PreparationDto> AnnulerPreparationAsync(Guid preparationId);

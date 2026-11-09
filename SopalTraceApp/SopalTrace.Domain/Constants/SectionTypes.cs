@@ -8,7 +8,8 @@ namespace SopalTrace.Domain.Constants
     {
         public const string Reglage = "REGLAGE";
         public const string ReglageProd = "REGLAGE_PROD";
-        public const string Echantillonnage3789 = "ECHANTILLONNAGE_3789";
+        /// <summary>Échantillonnage sans norme (produit fini) : le nombre d'échantillons vient de la périodicité.</summary>
+        public const string Echantillonnage = "ECHANTILLONNAGE";
         /// <summary>Échantillonnage par attributs selon ISO 2859-1 (dont la fiche interne FE0591).</summary>
         public const string Echantillonnage2859 = "ECHANTILLONNAGE_2859";
         /// <summary>Échantillonnage par mesures selon ISO 3951-1.</summary>
@@ -22,6 +23,6 @@ namespace SopalTrace.Domain.Constants
 
         /// <summary>Contrôles en cours de production par échantillonnage : relevés répartis dans le temps.</summary>
         public static bool EstEchantillonnage(string? typeNormalise) =>
-            typeNormalise is Echantillonnage3789 or Echantillonnage2859 or Echantillonnage3951;
+            typeNormalise is Echantillonnage or Echantillonnage2859 or Echantillonnage3951;
     }
 }

@@ -259,6 +259,12 @@ const router = createRouter({
           component: () => import('@/views/Operateur/ExecPlanAssemblageView.vue')
         },
         {
+          // Consultation des résultats d'assemblage d'une équipe sur un poste, présentés comme la fiche PDF.
+          path: 'resultats-assemblage/:statutId',
+          name: 'exec-resultats-assemblage',
+          component: () => import('@/views/Operateur/ResultatsAssemblageView.vue')
+        },
+        {
           // Résultat contrôle en cours de fabrication (ENCF) d'un poste : ?of=...&poste=...
           path: 'encf/:execControleOfId',
           name: 'operateur-encf',
@@ -324,6 +330,20 @@ const router = createRouter({
           path: 'tracabilite',
           name: 'qualite-tracabilite-totale',
           component: () => import('@/views/Qualite/TracabiliteTotaleView.vue'),
+          meta: { roles: ['RESPONSABLE_QUALITE'] }
+        },
+        {
+          // Aperçu à l'écran des résultats d'assemblage d'un poste (toutes équipes du jour), même pendant l'OF.
+          path: 'resultats-assemblage/:statutId',
+          name: 'qualite-resultats-assemblage',
+          component: () => import('@/views/Operateur/ResultatsAssemblageView.vue'),
+          meta: { roles: ['RESPONSABLE_QUALITE'] }
+        },
+        {
+          // Registre de traçabilité d'un poste (un seul pour toutes les équipes), en lecture seule.
+          path: 'registre/:statutId',
+          name: 'qualite-registre',
+          component: () => import('@/views/Qualite/RegistreConsultationView.vue'),
           meta: { roles: ['RESPONSABLE_QUALITE'] }
         },
         {

@@ -13,8 +13,15 @@ public record ReferenceItemDto(
     Guid? Id,
     string Code,
     string Libelle,
-    bool Actif,
-    bool? EstGenerique
+    bool Actif
+);
+
+/// <summary>Type de section : titre dans les plans (null : non proposé dans les plans) et titre dans un plan de produit fini.</summary>
+public record TypeSectionDto(
+    Guid Id,
+    string Code,
+    string? Libelle,
+    string? LibelleProduitFini
 );
 
 public record ReferenceItemIntDto(
@@ -75,7 +82,7 @@ public record ReferentielsResponseDto(
     List<ReferenceItemDto> TypesCaracteristique,
     List<ReferenceItemDto> MoyensControle,
     List<PeriodiciteDto> Periodicites,
-    List<ReferenceItemDto> TypesSections,
+    List<TypeSectionDto> TypesSections,
     List<InstrumentDto> Instruments,
     List<ReferenceItemDto> Postes,
     List<GammeDto> Gammes,

@@ -10,6 +10,7 @@
     :types-controle="refStore.typesControle || []"
     :moyens-controle="refStore.moyensControle || []"
     :periodicites="refStore.periodicites || []"
+    produit-fini
   />
 </template>
 

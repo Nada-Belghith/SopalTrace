@@ -420,6 +420,10 @@ const preparerDonneesEtFrequences = async () => {
 const { handleSaveDirect, handleSaveCorrection, handleSaveNewVersion } = useDocumentSaveManager({
   callbacks: {
     validateForm: async () => {
+      if (!modeleEditionId.value && !store.entete.refFormulaireCodeReference) {
+        toast.add({ severity: 'warn', summary: 'Champs requis', detail: 'Choisissez la réf. formulaire : elle fixe la famille, l\'article et le poste du plan.', life: 4000 });
+        return false;
+      }
       if (!validerSaisieValeurs()) return false;
       if (!validerLegendeMoyens()) return false;
       return true;

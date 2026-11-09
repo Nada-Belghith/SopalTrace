@@ -1,11 +1,14 @@
+using SopalTrace.Domain.Constants;
+using SopalTrace.Domain.Entities;
+
 namespace SopalTrace.Application.Helpers;
 
 /// <summary>
 /// Règle unique du libellé d'une section de plan, appliquée à l'enregistrement (serveur) et à l'affichage (front,
 /// utils/sectionTitleUtils.js → titreSection) :
 /// <list type="bullet">
-/// <item>section typée : « Caractéristiques à contrôler » + libellé du type de section (repris tel quel)
-/// + « (périodicité) » si une périodicité est choisie ;</item>
+/// <item>section typée : titre du type de section (TypeSection.Libelle, ou TypeSection.LibelleProduitFini dans un
+/// plan de produit fini) + « (périodicité) » si une périodicité est choisie ;</item>
 /// <item>section sans type : le titre libre saisi.</item>
 /// </list>
 /// </summary>
@@ -14,12 +17,19 @@ public static class LibellesSection
     public const string Prefixe = "Caractéristiques à contrôler";
     private const int LongueurMaximale = 300;
 
+    /// <summary>
+    /// Titre du type de section pour ce type de document : LibelleProduitFini dans un plan de produit fini, Libelle
+    /// ailleurs. Null = type non proposé dans ce document (la section garde alors son titre saisi).
+    /// </summary>
+    public static string? TitreType(TypeSection type, string? typeDocumentCode)
+        => typeDocumentCode == TypesDocument.PlanProduitFini ? type.LibelleProduitFini : type.Libelle;
+
     public static string Construire(string? libelleType, string? libellePeriodicite, string? titreLibre)
     {
         string titre;
         if (!string.IsNullOrWhiteSpace(libelleType))
         {
-            titre = $"{Prefixe} {libelleType.Trim()}";
+            titre = libelleType.Trim();
             if (!string.IsNullOrWhiteSpace(libellePeriodicite))
                 titre += $" ({libellePeriodicite.Trim()})";
         }

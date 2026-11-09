@@ -46,18 +46,13 @@
             </option>
           </select>
           <p class="text-xs text-blue-600/80 font-medium italic">
-            La machine est celle du formulaire choisi (verrouillée).
+            La machine est remplie d'après le formulaire choisi.
           </p>
         </div>
-        <div class="flex-1">
+        <!-- Machine du formulaire choisi : affichée seulement une fois connue -->
+        <div v-if="selectedMachineCode" class="flex-1">
           <label class="block text-xs font-bold text-slate-500 mb-1">Machine</label>
-          <select v-model="selectedMachineCode" @change="onMachineChange" :disabled="isReadOnly || store.entete.id || !!formulaireChoisi?.machineCode"
-            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:border-slate-500 focus:ring-1 focus:ring-slate-500 outline-none bg-slate-50 cursor-pointer disabled:opacity-75 disabled:bg-slate-100 font-semibold text-slate-700 transition-all">
-            <option value="">-- Choisir une machine --</option>
-            <option v-for="mac in (refStore.machines || [])" :key="mac.code" :value="mac.code">
-              {{ mac.code }} - {{ mac.libelle }}
-            </option>
-          </select>
+          <ChampFixe :valeur="libelleMachine" />
         </div>
       </div>
     </section>
@@ -88,21 +83,24 @@
 import { ref, watch, computed } from 'vue';
 import { useVerifMachineStore } from '@/stores/verifMachineStore';
 import { useReferentielStore } from '@/stores/referentielStore';
+import ChampFixe from '@/components/Shared/ChampFixe.vue';
 
 defineProps({
   isReadOnly: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(['import-excel', 'configure-columns', 'nom-blur', 'machine-changed']);
+const emit = defineEmits(['import-excel', 'configure-columns', 'nom-blur']);
 
 const store = useVerifMachineStore();
 const refStore = useReferentielStore();
 const fileInput = ref(null);
 const refFormulaireSelected = ref('');
 const selectedMachineCode = ref('');
-// Le formulaire est trouvé par son champ d'application exact : la machine est la sienne.
-const formulaireChoisi = computed(() =>
-  (refStore.formulairesReferencesByRole['VERIF_MACHINE'] || []).find(r => r.id === refFormulaireSelected.value) ?? null);
+
+const libelleMachine = computed(() => {
+  const mac = (refStore.machines || []).find(m => m.code === selectedMachineCode.value);
+  return mac ? `${mac.code} - ${mac.libelle}` : selectedMachineCode.value;
+});
 
 // Synchroniser le code machine local avec le store
 watch(() => store.entete.machineCode, (newVal) => {
@@ -136,10 +134,6 @@ watch(refFormulaireSelected, async (newRefId) => {
     store.entete.configurationColonnes = [];
   }
 });
-
-const onMachineChange = () => {
-  emit('machine-changed', selectedMachineCode.value);
-};
 
 const onFileChange = (event) => {
   emit('import-excel', event);

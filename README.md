@@ -70,11 +70,17 @@ Dossier `SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/`.
 | `04_DemoData_SopalTraceDB.sql` | Données de démonstration | ❌ | ✅ |
 | `Demo_Comptes_Services.sql` | Comptes actifs des 4 services (88881–88884) | ❌ | ✅ (après 01–04) |
 | `Demo_Commandes_Sage.sql` | Commandes fournisseurs/clients et BL d'exemple, traçabilité de l'OF `OF2607ASS02` | ❌ | ✅ (après 01–04) |
+| `Demo_OF_RBGFM_25091291.sql` | Exemple réel : OF `25091291` (robinet BUTAGAZ `25AKA01-1-6`), sa nomenclature, les OF d'usinage du corps et du volant, les réceptions Sage des composants achetés ; étiquettes magasin à scanner en tête du script | ❌ | ✅ (après 01–04) |
+| `Migrations/2026-11-08_TitresSections.sql` | Base déjà installée : titres complets des sections (plans et produit fini) | ✅ | ✅ |
+| `Migrations/2026-11-08_ReceptionsEtDemandesMagasin.sql` | Base déjà installée : table `Reception` (n° de réception Sage, statut Q / A / AD / R contrôlé au scan), demandes de scan de l'opérateur au magasin | ✅ | ✅ |
 | `Outils/Vider_Formulaires_Et_Modeles.sql` | Vide formulaires et modèles d'une base de test | ❌ jamais | si besoin |
 
-> **Base neuve = 01 → 02 (→ 03 → 04 en test).** Première version : il n'y a aucune migration, 01/02 contiennent
-> tout le schéma. Quand une version ultérieure changera une base déjà installée, ses scripts de mise à jour seront
-> livrés dans `ScriptsSQL/Migrations/` (à appliquer dans l'ordre de leur date, rejouables, en tout ou rien).
+> **Base neuve = 01 → 02 (→ 03 → 04 en test)** : 01/02 contiennent déjà tout le schéma, aucune migration à passer.
+> **Base déjà installée** : appliquer les scripts de `ScriptsSQL/Migrations/` dans l'ordre de leur date (rejouables).
+>
+> **Table `Reception` en production** : c'est une copie de Sage, comme les OF et les nomenclatures. Elle doit être
+> alimentée par la synchronisation Sage (n° de réception, article, statut de contrôle). Si elle est vide, le magasin
+> refuse les lots des composants achetés. Les semi-finis (corps, volant, piston : lot = n° d'OF) ne sont pas contrôlés.
 
 ## 5. Installer sur un serveur (Docker)
 

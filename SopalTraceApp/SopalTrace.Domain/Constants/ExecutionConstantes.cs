@@ -201,6 +201,8 @@ public static class NaturesArticle
 {
     public const string Corps = "CORPS";
     public const string Volant = "VOLANT";
+    /// <summary>Piston : fabriqué chez Sopal (lot = n° d'OF) mais servi par le magasin.</summary>
+    public const string Piston = "PISTON";
 }
 
 /// <summary>Motif de fin d'une période de production (miroir du CHECK de Exec_ProductionPeriod.EndReason).</summary>

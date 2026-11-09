@@ -11,8 +11,6 @@ public partial class NatureArticle
 
     public bool Actif { get; set; }
 
-    public bool PlanGenerique { get; set; }
-
     public virtual ICollection<Article> Articles { get; set; } = new List<Article>();
 
     public virtual ICollection<DocumentEntete> DocumentEntetes { get; set; } = new List<DocumentEntete>();

@@ -33,7 +33,11 @@ public class MagasinierController : ControllerBase
 
     [HttpPost("preparations/{id:guid}/scans")]
     public async Task<IActionResult> ScannerComposant(Guid id, [FromBody] ScanRequest request) =>
-        Ok(await _service.ScannerComposantAsync(id, request.Contenu));
+        Ok(await _service.ScannerComposantAsync(id, request.Contenu, request.ConfirmerNonControle));
+
+    /// <summary>Articles demandés par les opérateurs et pas encore scannés.</summary>
+    [HttpGet("demandes")]
+    public async Task<IActionResult> GetDemandes() => Ok(await _service.GetDemandesEnAttenteAsync());
 
     [HttpDelete("preparations/{id:guid}/scans/{lotId:guid}")]
     public async Task<IActionResult> RetirerLot(Guid id, Guid lotId) => Ok(await _service.RetirerLotAsync(id, lotId));

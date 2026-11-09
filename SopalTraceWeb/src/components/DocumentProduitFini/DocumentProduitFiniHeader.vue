@@ -15,43 +15,33 @@
           </option>
         </select>
         <span class="text-xs font-bold text-blue-500 italic hidden md:block">
-          La famille est celle du formulaire choisi (verrouillée).
+          La famille est remplie d'après le formulaire choisi.
         </span>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-1 gap-8 bg-slate-50/50 p-6 rounded-xl border border-slate-100">
-      
-      <!-- FAMILLE PRODUIT (Obligatoire) -->
+    <!-- Famille du formulaire choisi : affichée seulement une fois connue -->
+    <div v-if="store.entete.familleProduitFiniCode" class="grid grid-cols-1 md:grid-cols-1 gap-8 bg-slate-50/50 p-6 rounded-xl border border-slate-100">
       <div>
         <label class="block text-[10px] font-black text-slate-500 uppercase tracking-[0.1em] mb-2">Famille de Produit Fini</label>
         <div v-if="isReadOnly" class="text-sm font-black text-blue-900 bg-blue-50/50 px-4 py-2.5 rounded-lg border border-blue-100/50 flex items-center gap-2">
            <i class="pi pi-box text-blue-400"></i>
-           {{ store.entete.familleProduitFiniCode || 'Non spécifié' }}
+           {{ store.entete.familleProduitFiniCode }}
         </div>
-        <select v-else v-model="store.entete.familleProduitFiniCode" :disabled="!!formulaireChoisi"
-                class="w-full bg-white border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-400/10 transition-all cursor-pointer disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed">
-          <option value="">-- Sélectionner la famille --</option>
-          <option v-for="fam in (refStore.famillesProduit || [])" :key="fam.code" :value="fam.code">{{ fam.code }}</option>
-        </select>
+        <ChampFixe v-else :valeur="store.entete.familleProduitFiniCode" />
       </div>
-
-      
-
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, watch, computed } from 'vue';
+import { ref, onMounted, watch } from 'vue';
 import { usedocumentProduitFiniStore } from '@/stores/documentProduitFiniStore';
 import { useReferentielStore } from '@/stores/referentielStore';
+import ChampFixe from '@/components/Shared/ChampFixe.vue';
 const store = usedocumentProduitFiniStore();
 const refStore = useReferentielStore();
 const refFormulaireSelected = ref('');
-// Le formulaire est trouvé par son champ d'application exact : la famille est la sienne.
-const formulaireChoisi = computed(() =>
-  (refStore.formulairesReferencesByRole['PRODUIT_FINI'] || []).find(r => r.id === refFormulaireSelected.value) ?? null);
 
 const props = defineProps({
   isReadOnly: {

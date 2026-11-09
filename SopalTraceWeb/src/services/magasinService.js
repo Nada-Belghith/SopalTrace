@@ -8,7 +8,11 @@ const magasinService = {
   // Préparation des OF
   getOf: (numeroOf) => apiClient.get(`/magasinier/of/${encodeURIComponent(numeroOf)}`).then(r => r.data),
   ouvrirPreparation: (numeroOf) => apiClient.post('/magasinier/preparations', { numeroOf }).then(r => r.data),
-  scannerComposant: (preparationId, contenu) => apiClient.post(`/magasinier/preparations/${preparationId}/scans`, { contenu }).then(r => r.data),
+  /** confirmerNonControle : scan confirmé d'un lot dont la réception n'est pas encore contrôlée (réponse 428 sinon). */
+  scannerComposant: (preparationId, contenu, confirmerNonControle = false) =>
+    apiClient.post(`/magasinier/preparations/${preparationId}/scans`, { contenu, confirmerNonControle }).then(r => r.data),
+  /** Articles demandés par les opérateurs, pas encore scannés. */
+  getDemandes: () => apiClient.get('/magasinier/demandes').then(r => r.data),
   retirerLot: (preparationId, lotId) => apiClient.delete(`/magasinier/preparations/${preparationId}/scans/${lotId}`).then(r => r.data),
   terminerPreparation: (preparationId, motif) => apiClient.post(`/magasinier/preparations/${preparationId}/terminer`, { motif }).then(r => r.data),
   annulerPreparation: (preparationId) => apiClient.post(`/magasinier/preparations/${preparationId}/annuler`).then(r => r.data),

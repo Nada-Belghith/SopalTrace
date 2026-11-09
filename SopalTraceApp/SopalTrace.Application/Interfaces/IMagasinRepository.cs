@@ -14,6 +14,22 @@ public interface IMagasinRepository
     void AjouterLot(MagPreparationOfLot lot);
     void SupprimerLot(MagPreparationOfLot lot);
 
+    /// <summary>Réception Sage de ce n° pour cet article (le n° de lot d'un composant acheté).</summary>
+    Task<Reception?> GetReceptionAsync(string numeroReception, string codeArticle);
+
+    /// <summary>Demandes de scan en attente (d'un OF, ou de tous si null), les plus anciennes d'abord.</summary>
+    Task<List<MagDemandeScan>> GetDemandesEnAttenteAsync(string? numeroOf = null);
+    void AjouterDemande(MagDemandeScan demande);
+
+    /// <summary>
+    /// Premier lot d'un composant scanné après des lignes du registre de traçabilité de l'OF : il est ajouté aux lignes
+    /// valides qui n'ont pas encore ce composant (depuis la 1re ligne).
+    /// </summary>
+    Task CompleterRegistreAsync(string numeroOf, string codeArticle, string designation, string lot);
+
+    /// <summary>Le composant a déjà au moins un lot scanné pour l'OF (préparations non annulées).</summary>
+    Task<bool> ComposantDejaScanneAsync(string numeroOf, string codeArticle);
+
     Task<Sdelivery?> GetBlAsync(string numeroBl);
     /// <summary>Expédition du BL avec ses OF (et leurs articles).</summary>
     Task<MagExpeditionBl?> GetExpeditionDuBlAsync(string numeroBl);

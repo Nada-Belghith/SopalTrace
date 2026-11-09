@@ -174,6 +174,7 @@ check('réglage annulé avant toute saisie → la production reprend',
 st, r = call(OP, 'GET', f'/ExecRcPoste/{of}?posteCode={POSTE}&equipe=E1')
 statut = r.get('execControleDocumentStatutId') if st == 200 else None
 ligne = r['lignes'][0]['docLigneId'] if st == 200 else None
+autres_lignes = [l['docLigneId'] for l in r['lignes'][1:]] if st == 200 else []
 check("article manuel sur PAS71 : document général du poste, jamais celui des robinets avec soupape",
       st == 200 and r.get('planNom', '').startswith('Contrôle poste PAS71') and 'soupape' not in r.get('planNom', ''), (st, r.get('planNom') if isinstance(r, dict) else r))
 check('document du jour sans équipe propriétaire', st == 200 and sql(
@@ -200,9 +201,9 @@ st, r2 = call(OP, 'PUT', f'/ExecRcPoste/{statut}', {'execControleDocumentStatutI
     'derniereSaisieEquipe': r.get('derniereSaisieEquipe'),
     'lignes': [{'docLigneId': ligne, 'heures': [{'trancheHoraire': '06-07', 'nbNcParHeure': 2}]}],
     'reponses': [{'trancheHoraire': '06-07', 'totalRealiseHeure': 2000}]})
-check("plus de pièces conformes que la quantité lancée de l'OF : saisie refusée",
-      st == 400 and 'quantité lancée' in json.dumps(r2, ensure_ascii=False) and sql(
-          f"SELECT TotalRealiseHeure FROM Exec_RC_Poste_Reponse WHERE ExecControleDocumentStatutId='{statut}'") == '40', (st, r2))
+check("plus de pièces conformes que la quantité lancée de l'OF : saisie acceptée (non bloquant), dépassement signalé",
+      st == 200 and r2.get('quantiteLanceeDepassee') is True, (st, r2))
+r = r2 if st == 200 else r
 # Deux tablettes de E1 enregistrent au même instant : le verrou du poste les fait passer l'une après l'autre,
 # la seconde voit la saisie de la première (409 « rechargez ») au lieu de l'écraser ou de dépasser la quantité.
 import threading
@@ -220,6 +221,15 @@ call(OP, 'PUT', f'/ExecRcPoste/{statut}', {'execControleDocumentStatutId': statu
     'derniereSaisieEquipe': call(OP, 'GET', f'/ExecRcPoste/{of}?posteCode={POSTE}&equipe=E1')[1].get('derniereSaisieEquipe'),
     'lignes': [{'docLigneId': ligne, 'heures': [{'trancheHoraire': '06-07', 'nbNcParHeure': 2}]}],
     'reponses': [{'trancheHoraire': '06-07', 'totalRealiseHeure': 40}]})
+if autres_lignes:
+    st, r = call(OP, 'POST', f'/ExecRcPoste/{statut}/valider-equipe')
+    check("heure commencée incomplète (défauts des autres lignes vides) : validation refusée",
+          st == 400 and 'incomplètes' in json.dumps(r, ensure_ascii=False), (st, r))
+    call(OP, 'PUT', f'/ExecRcPoste/{statut}', {'execControleDocumentStatutId': statut, 'nbPiecesRebuteesEquipe': 2,
+        'derniereSaisieEquipe': call(OP, 'GET', f'/ExecRcPoste/{of}?posteCode={POSTE}&equipe=E1')[1].get('derniereSaisieEquipe'),
+        'lignes': [{'docLigneId': ligne, 'heures': [{'trancheHoraire': '06-07', 'nbNcParHeure': 2}]}]
+                  + [{'docLigneId': l, 'heures': [{'trancheHoraire': '06-07', 'nbNcParHeure': 0}]} for l in autres_lignes],
+        'reponses': [{'trancheHoraire': '06-07', 'totalRealiseHeure': 40}]})
 st, r = call(OP, 'POST', f'/ExecRcPoste/{statut}/valider-equipe')
 check('E1 valide ses heures', st == 200 and [v['equipe'] for v in r.get('validations', [])] == ['E1'], (st, r))
 check('contrôle au poste fait pour E1', tache(avancement(of), 'CONTROLE_POSTE').get('etat') == 'FAIT')

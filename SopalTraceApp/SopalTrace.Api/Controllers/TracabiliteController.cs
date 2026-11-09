@@ -67,10 +67,19 @@ namespace SopalTrace.Api.Controllers
         [HttpPost("{execControleOfId:guid}/confirmer")]
         public async Task<IActionResult> ConfirmerEquipe(
             Guid execControleOfId,
-            [FromQuery, Required, RegularExpression(FormatsEntree.Code, ErrorMessage = FormatsEntree.MessageCodeInvalide)] string posteCode)
+            [FromQuery, Required, RegularExpression(FormatsEntree.Code, ErrorMessage = FormatsEntree.MessageCodeInvalide)] string posteCode,
+            [FromQuery] bool forcer = false)
         {
-            await _tracabiliteService.ConfirmerEquipeAsync(execControleOfId, posteCode, User.GetMatricule());
+            await _tracabiliteService.ConfirmerEquipeAsync(execControleOfId, posteCode, User.GetMatricule(), forcer);
             return Ok(new { success = true });
+        }
+
+        /// <summary>Demande au magasinier de scanner des composants de la nomenclature encore absents (non bloquant).</summary>
+        [HttpPost("{execControleOfId:guid}/demandes-scan")]
+        public async Task<IActionResult> DemanderScan(Guid execControleOfId, [FromBody] DemandeScanRequestDto dto)
+        {
+            var result = await _tracabiliteService.DemanderScanAsync(execControleOfId, dto, User.GetMatricule());
+            return Ok(new { success = true, data = result });
         }
 
         /// <summary>Annule une ligne erronée : elle reste dans l'historique avec son motif.</summary>

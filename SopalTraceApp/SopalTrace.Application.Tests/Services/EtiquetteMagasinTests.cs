@@ -7,17 +7,16 @@ namespace SopalTrace.Application.Tests.Services
     public class EtiquetteMagasinTests
     {
         [Theory]
-        [InlineData("lot:L123/cd:M1180RP/Rpt:QC-9/qty:250", "M1180RP", "L123", "QC-9", 250.0)]
-        [InlineData("cd:M1180RP | lot:L123", "M1180RP", "L123", null, null)]
-        [InlineData("M1180RP;L123;QC-9;12,5", "M1180RP", "L123", "QC-9", 12.5)]
-        [InlineData("M1180RP;L123", "M1180RP", "L123", null, null)]
-        [InlineData("]Q1M1180RP;L123\r\n", "M1180RP", "L123", null, null)]
-        public void LireComposant_FormatsAcceptes(string scan, string article, string lot, string? rapport, double? quantite)
+        [InlineData("lot:L123/cd:M1180RP/Rpt:QC-9", "M1180RP", "L123", "QC-9")]
+        [InlineData("cd:M1180RP/lot:L123/rpt:R7/qty:250", "M1180RP", "L123", "R7")]   // ancien champ quantité ignoré
+        [InlineData("cd:M1180RP | lot:L123 | rpt:R7", "M1180RP", "L123", "R7")]
+        [InlineData("M1180RP;L123;QC-9", "M1180RP", "L123", "QC-9")]
+        [InlineData("]Q1M1180RP;L123;QC-9\r\n", "M1180RP", "L123", "QC-9")]
+        public void LireComposant_FormatsAcceptes(string scan, string article, string lot, string rapport)
         {
             var e = EtiquetteMagasin.LireComposant(scan);
 
             Assert.Equal((article, lot, rapport), (e.CodeArticle, e.NumeroLot, e.RapportControle));
-            Assert.Equal(quantite.HasValue ? (decimal)quantite.Value : null, e.Quantite);
         }
 
         [Theory]
@@ -25,9 +24,10 @@ namespace SopalTrace.Application.Tests.Services
         [InlineData("   \r\n")]
         [InlineData("M1180RP")]
         [InlineData("lot:L123")]
-        [InlineData("a;b;c;d;e")]
-        [InlineData("M1180RP;L123;QC;-5")]
-        [InlineData("M1180RP;L123;QC;abc")]
+        [InlineData("a;b;c;d")]
+        [InlineData("M1180RP;L123")]              // rapport de contrôle obligatoire
+        [InlineData("M1180RP;L123; ")]
+        [InlineData("cd:M1180RP/lot:L123")]
         public void LireComposant_FormatRefuse(string scan)
         {
             Assert.Throws<EtiquetteIllisibleException>(() => EtiquetteMagasin.LireComposant(scan));

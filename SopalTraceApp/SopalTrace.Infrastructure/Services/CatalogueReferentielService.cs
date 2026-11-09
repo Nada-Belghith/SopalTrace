@@ -1,5 +1,6 @@
 using SopalTrace.Domain.Exceptions;
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using SopalTrace.Application.DTOs.QualityPlans.Referentiels;
@@ -22,7 +23,7 @@ public class CatalogueReferentielService : ICatalogueReferentielService
     public async Task<ReferentielsResponseDto> GetFabricationReferentielsAsync(string? natureComposantCode = null, string? operationCode = null)
     {
         var typesRobinet = (await _repository.GetActiveTypeRobinetsAsync())
-            .Select(x => new ReferenceItemDto(null, x.Code, x.Libelle, true, null))
+            .Select(x => new ReferenceItemDto(null, x.Code, x.Libelle, true))
             .ToList();
 
         var natures = await _repository.GetActiveNatureArticlesFabriqueAsync();
@@ -34,7 +35,7 @@ public class CatalogueReferentielService : ICatalogueReferentielService
         }
 
         var naturesComposant = natures
-            .Select(x => new ReferenceItemDto(null, x.Code, x.Libelle, true, x.PlanGenerique))
+            .Select(x => new ReferenceItemDto(null, x.Code, x.Libelle, true))
             .ToList();
 
         var ops = await _repository.GetActiveOperationsAsync();
@@ -44,28 +45,28 @@ public class CatalogueReferentielService : ICatalogueReferentielService
         }
 
         var operations = ops
-            .Select(x => new ReferenceItemDto(null, x.Code, x.Libelle, true, null))
+            .Select(x => new ReferenceItemDto(null, x.Code, x.Libelle, true))
             .ToList();
 
         var typesControle = (await _repository.GetActiveTypeControlesAsync())
-            .Select(x => new ReferenceItemDto(x.Id, x.Code, x.Libelle, true, null))
+            .Select(x => new ReferenceItemDto(x.Id, x.Code, x.Libelle, true))
             .ToList();
 
         var typesCaracteristique = (await _repository.GetActiveTypeCaracteristiquesAsync())
-            .Select(x => new ReferenceItemDto(x.Id, x.Code, x.Libelle, true, null))
+            .Select(x => new ReferenceItemDto(x.Id, x.Code, x.Libelle, true))
             .ToList();
 
         var moyensControle = (await _repository.GetActiveMoyenControlesAsync())
-            .Select(x => new ReferenceItemDto(x.Id, x.Code, x.Libelle, true, null))
+            .Select(x => new ReferenceItemDto(x.Id, x.Code, x.Libelle, true))
             .ToList();
 
         var typesSections = (await _repository.GetAllTypeSectionsAsync())
-            .Select(x => new ReferenceItemDto(x.Id, x.TypeNormalise, x.Libelle, true, null))
+            .Select(x => new TypeSectionDto(x.Id, x.TypeNormalise, x.Libelle, x.LibelleProduitFini))
             .ToList();
 
         var postes = (await _repository.GetActivePosteTravailsAsync())
             .OrderBy(x => x.CodePoste)
-            .Select(x => new ReferenceItemDto(null, x.CodePoste, x.Libelle, true, null))
+            .Select(x => new ReferenceItemDto(null, x.CodePoste, x.Libelle, true))
             .ToList();
 
         var periodicites = (await _repository.GetAllPeriodicitesAsync())
@@ -82,7 +83,10 @@ public class CatalogueReferentielService : ICatalogueReferentielService
             .ToList();
 
         var nqas = (await _repository.GetActiveNqasAsync())
-            .Select(x => new ReferenceItemIntDto(x.Id, x.ValeurNqa.ToString(), x.ValeurNqa.ToString(), true))
+            // Format invariant (« 0.65 ») : sur un serveur Windows en français, ToString() donnerait « 0,65 »,
+            // que le front ne sait pas lire comme un nombre.
+            .Select(x => new ReferenceItemIntDto(x.Id, x.ValeurNqa.ToString(CultureInfo.InvariantCulture),
+                x.ValeurNqa.ToString(CultureInfo.InvariantCulture), true))
             .ToList();
 
         var famillesProduit = (await _repository.GetActiveFamilleProduitFinisAsync())
@@ -109,7 +113,7 @@ public class CatalogueReferentielService : ICatalogueReferentielService
     public async Task<ControlePosteReferentielsDto> GetControlePosteReferentielsAsync()
     {
         var postes = (await _repository.GetActivePosteTravailsAsync())
-            .Select(p => new ReferenceItemDto(null, p.CodePoste, p.Libelle, true, null))
+            .Select(p => new ReferenceItemDto(null, p.CodePoste, p.Libelle, true))
             .ToList();
 
         var machines = (await _repository.GetActiveMachinesAsync())
@@ -122,7 +126,7 @@ public class CatalogueReferentielService : ICatalogueReferentielService
 
         var risquesDefauts = (await _repository.GetAllRisqueDefautsAsync())
             .Where(r => r.Actif)
-            .Select(r => new ReferenceItemDto(r.Id, r.CodeDefaut, r.LibelleDefaut, true, null))
+            .Select(r => new ReferenceItemDto(r.Id, r.CodeDefaut, r.LibelleDefaut, true))
             .ToList();
 
         var famillesProduit = (await _repository.GetActiveFamilleProduitFinisAsync())
@@ -159,12 +163,12 @@ public class CatalogueReferentielService : ICatalogueReferentielService
 
         var famillesCorps = (await _repository.GetAllFamilleCorpsAsync())
             .Where(f => f.Actif)
-            .Select(f => new ReferenceItemDto(f.Id, f.Code, f.Designation, true, null))
+            .Select(f => new ReferenceItemDto(f.Id, f.Code, f.Designation, true))
             .ToList();
 
         var moyensDetection = (await _repository.GetAllMoyenDetectionsAsync())
             .Where(m => m.Actif)
-            .Select(m => new ReferenceItemDto(m.Id, m.Code, m.Designation, true, null))
+            .Select(m => new ReferenceItemDto(m.Id, m.Code, m.Designation, true))
             .ToList();
 
         return new VerifMachineReferentielsDto(machines, periodicites, periodicitesMachine, piecesRef, fuitesEtalon, famillesCorps, moyensDetection);

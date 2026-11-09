@@ -227,6 +227,17 @@
         <!-- Plan qualité : son PDF (s'il en a un) et la fiche que remplissent les opérateurs -->
         <PdfDocumentQualite v-if="selection.categorie === 'QUALITE'" :document-id="selection.documentEnteteId" />
         <template v-else>
+          <!-- Aperçu à l'écran, comme les opérateurs : suit les réponses même pendant l'OF -->
+          <button v-if="selection.typeCode === 'PLAN_ASS' && selection.execControleDocumentStatutId" type="button"
+                  @click="router.push({ name: 'qualite-resultats-assemblage', params: { statutId: selection.execControleDocumentStatutId } })"
+                  class="self-start inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold border-0 cursor-pointer">
+            <i class="pi pi-eye"></i> Aperçu à l'écran (toutes les équipes du jour)
+          </button>
+          <button v-if="selection.typeCode === 'REGISTRE_TRACA' && selection.execControleDocumentStatutId" type="button"
+                  @click="router.push({ name: 'qualite-registre', params: { statutId: selection.execControleDocumentStatutId } })"
+                  class="self-start inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold border-0 cursor-pointer">
+            <i class="pi pi-eye"></i> Aperçu à l'écran (toutes les équipes)
+          </button>
           <p v-if="selection.modele" class="m-0 text-xs text-slate-500">
             <i class="pi pi-file-excel text-emerald-600 mr-1"></i>Modèle {{ selection.modele.codeModele }} V{{ selection.modele.numeroVersion }} · {{ selection.modele.explication }}
           </p>
@@ -332,12 +343,27 @@ const lotsFournisseurs = computed(() => [
   ...semiFinis.value.flatMap(sf => sf.externes.fournisseurs.map(l => ({ ...l, numeroOf: sf.numeroOf, origine: `${sf.nature ?? 'Semi-fini'} ${sf.codeArticle} · OF ${sf.numeroOf}` })))
 ])
 
+// Documents communs à toutes les équipes (pas un par équipe) : plan d'assemblage, un par poste et par jour ;
+// registre de traçabilité, un par poste pour tout l'OF.
+const unPlanAssParPosteEtJour = (documents) => {
+  const vus = new Set()
+  return documents.filter(d => {
+    if (!['PLAN_ASS', 'REGISTRE_TRACA'].includes(d.typeCode) || !d.execControleDocumentStatutId) return true
+    const k = d.typeCode === 'REGISTRE_TRACA'
+      ? `REGISTRE|${d.poste}`
+      : `PLAN|${d.poste}|${d.date ? new Date(d.date).toDateString() : ''}`
+    if (vus.has(k)) return false
+    vus.add(k)
+    return true
+  })
+}
+
 // Documents d'un OF pour une opération (plans appliqués d'abord, puis fiches remplies dans l'ordre de l'OF).
 const operation = (o, documents, prefixe, externesOperation = []) => ({
   ...o,
   cle: `${prefixe}|${o.code}`,
   libelle: documents.find(d => d.operation === o.code)?.operationLibelle ?? o.libelle,
-  documents: documents.filter(d => d.operation === o.code),
+  documents: unPlanAssParPosteEtJour(documents.filter(d => d.operation === o.code)),
   externes: externesOperation
 })
 

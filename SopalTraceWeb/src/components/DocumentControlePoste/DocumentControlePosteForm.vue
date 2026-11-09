@@ -29,15 +29,17 @@
                     </Select>
                 </div>
                 <p class="text-xs text-emerald-600/80 font-medium italic">
-                  Le poste et la famille sont ceux du formulaire choisi (verrouillés) : « PAS71 soupape » donne le poste PAS71 et la famille avec soupape.
+                  Le poste et la famille sont remplis d'après le formulaire choisi : « PAS71 soupape » donne le poste PAS71 et la famille avec soupape.
                 </p>
               </div>
 
               <!-- POSTE DE TRAVAIL -->
-              <div>
+              <!-- Poste : celui du formulaire ; liste seulement pour un formulaire sans poste (à choisir) -->
+              <div v-if="store.entete.posteCode || (formulaireChoisi && !formulaireChoisi.posteCode && !isReadOnly)">
                 <label class="block text-[10px] font-bold text-slate-500 mb-2 uppercase">Poste de travail concerné</label>
-                <Select v-model="store.entete.posteCode" :options="refStore.postesTravail" optionLabel="libelle" optionValue="code" 
-                          placeholder="Choisir un poste" class="w-full bg-slate-50" :disabled="isReadOnly || !!store.entete.id || !!formulaireChoisi?.posteCode" @change="onSelectionChange"
+                <ChampFixe v-if="isReadOnly || store.entete.id || formulaireChoisi?.posteCode" :valeur="libellePoste" />
+                <Select v-else v-model="store.entete.posteCode" :options="refStore.postesTravail" optionLabel="libelle" optionValue="code"
+                          placeholder="Choisir un poste" class="w-full bg-slate-50" @change="onSelectionChange"
                           :pt="{ overlay: { class: 'shadow-xl border border-slate-200 z-[9999]', style: { backgroundColor: '#ffffff' } }, listContainer: { style: { backgroundColor: '#ffffff' } } }">
                     <template #value="slotProps">
                         <div v-if="slotProps.value" class="text-sm font-semibold text-slate-800">
@@ -52,15 +54,10 @@
               </div>
 
               <!-- FAMILLE DE PRODUIT FINI : document propre à une famille (ex. avec soupape) ; vide = tous les produits -->
-              <div>
+              <!-- Famille : affichée seulement si le formulaire en a une (sinon, document valable pour toutes les familles) -->
+              <div v-if="store.entete.familleProduitFiniCode">
                 <label class="block text-[10px] font-bold text-slate-500 mb-2 uppercase">Famille de produit fini</label>
-                <Select v-model="store.entete.familleProduitFiniCode" :options="refStore.famillesProduit" optionLabel="libelle" optionValue="code"
-                          placeholder="Toutes les familles" showClear class="w-full bg-slate-50" :disabled="isReadOnly || !!store.entete.id || !!formulaireChoisi"
-                          :pt="{ overlay: { class: 'shadow-xl border border-slate-200 z-[9999]', style: { backgroundColor: '#ffffff' } }, listContainer: { style: { backgroundColor: '#ffffff' } } }">
-                    <template #option="slotProps">
-                        <div class="text-sm">{{ slotProps.option.code }} - {{ slotProps.option.libelle }}</div>
-                    </template>
-                </Select>
+                <ChampFixe :valeur="libelleFamille" />
               </div>
 
               
@@ -371,6 +368,7 @@ import RemarquesLegendeBox from '@/components/Shared/RemarquesLegendeBox.vue';
 import ColumnConfigurator from '@/components/Shared/ColumnConfigurator.vue';
 import { useActivePlanConfirmation } from '@/composables/useActivePlanConfirmation';
 import Select from 'primevue/select';
+import ChampFixe from '@/components/Shared/ChampFixe.vue';
 import { referentielsService } from '@/services/referentielsService';
 import { EQUIPES_CONTROLE_POSTE_PAR_DEFAUT } from '@/constants/execution';
 
@@ -422,6 +420,16 @@ const ajouterEquipe = () => {
 /** Formulaire choisi : son poste et sa famille (champs du référentiel) s'imposent au document. */
 const formulaireChoisi = computed(() =>
   (refStore.formulairesReferencesByRole['RESULTAT_CONTROLE_POSTE'] || []).find(f => f.id === refFormulaireSelected.value) || null);
+const libellePoste = computed(() => {
+  const code = store.entete.posteCode;
+  const poste = (refStore.postesTravail || []).find(p => p.code === code);
+  return poste ? `Poste ${poste.code} - ${poste.libelle}` : code;
+});
+const libelleFamille = computed(() => {
+  const code = store.entete.familleProduitFiniCode;
+  const famille = (refStore.famillesProduit || []).find(f => f.code === code);
+  return famille ? `${famille.code} - ${famille.libelle}` : code;
+});
 const showColumnModal = ref(false);
 
 const standardColumns = computed(() => {

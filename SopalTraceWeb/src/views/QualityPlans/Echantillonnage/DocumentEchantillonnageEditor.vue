@@ -246,6 +246,8 @@ const headerSubtitle = computed(() => {
   return "Configuration des niveaux de contrôle ISO 2859-1";
 });
 
+const NQA_PAR_DEFAUT = 0.65;
+
 const nqaInput = computed({
   get: () => {
     if (store.entete.nqaId) {
@@ -281,8 +283,9 @@ onMounted(async () => {
       niveauControle: 'I',
       typePlan: 'SIMPLE',
       modeControle: 'NORMAL',
-      nqaId: refStore.nqaList?.[0]?.id,
-      valeurNqa: 0.65,
+      // NQA par défaut de Sopal (0,65) : l'identifiant doit désigner la même valeur, sinon la liste affiche le premier NQA.
+      nqaId: refStore.nqaList?.find(n => Number(n.valeurNqa) === NQA_PAR_DEFAUT)?.id ?? null,
+      valeurNqa: NQA_PAR_DEFAUT,
       version: 1,
       statut: 'ACTIF',
       remarques: '',

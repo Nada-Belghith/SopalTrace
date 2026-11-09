@@ -9,6 +9,7 @@
       :typesSection="typesSection"
       :periodicites="periodicites"
       :isReadOnly="isReadOnly"
+      :produitFini="operationCode === 'PF'"
       @add-ligne="ajouterLigne"
       @remove="() => $emit('remove', section.id)"
       @update:section="handleSectionUpdate"

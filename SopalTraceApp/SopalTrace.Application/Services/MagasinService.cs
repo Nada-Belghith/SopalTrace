@@ -29,8 +29,15 @@ public class MagasinService : IMagasinService
     public async Task<PreparationDto> GetOfAsync(string scanOuNumero)
     {
         var of = await OfAsync(EtiquetteMagasin.LireNumeroOf(scanOuNumero));
-        return VersDto(of, await _repository.GetPreparationActiveAsync(of.NumeroOf));
+        return await VersDtoAsync(of, await _repository.GetPreparationActiveAsync(of.NumeroOf));
     }
+
+    /// <summary>Articles demandés par les opérateurs, en attente de scan (tous les OF).</summary>
+    public async Task<List<DemandeScanDto>> GetDemandesEnAttenteAsync() =>
+        (await _repository.GetDemandesEnAttenteAsync())
+            .Select(d => new DemandeScanDto(d.Id, d.NumeroOf, d.CodeArticle, d.CodeArticleNavigation?.Designation ?? d.CodeArticle,
+                d.PosteCode, d.MatriculeDemandeur, d.DateDemande))
+            .ToList();
 
     /// <summary>Reprend la préparation de l'OF si elle existe (en cours ou terminée), sinon en ouvre une.</summary>
     public async Task<PreparationDto> OuvrirPreparationAsync(string scanOuNumero)
@@ -52,38 +59,82 @@ public class MagasinService : IMagasinService
             _repository.AjouterPreparation(preparation);
             await _repository.SaveChangesAsync();
         }
-        return VersDto(of, preparation);
+        return await VersDtoAsync(of, preparation);
     }
 
-    public async Task<ScanPreparationDto> ScannerComposantAsync(Guid preparationId, string contenu)
+    /// <summary>
+    /// Scan d'une étiquette : article de la nomenclature, lot non déjà scanné et, pour un composant acheté, réception
+    /// Sage acceptée (A, AD) — une réception refusée (R) est rejetée, une réception pas encore contrôlée (Q) n'est
+    /// acceptée que si le magasinier le confirme. Une préparation terminée n'accepte que les articles demandés par un
+    /// opérateur. Le premier lot d'un composant complète les lignes du registre déjà saisies.
+    /// </summary>
+    public async Task<ScanPreparationDto> ScannerComposantAsync(Guid preparationId, string contenu, bool confirmerNonControle = false)
     {
-        var preparation = await PreparationEnCoursAsync(preparationId);
+        var preparation = await _repository.GetPreparationAsync(preparationId)
+            ?? throw new RessourceIntrouvableException("Préparation introuvable.");
         var of = await OfAsync(preparation.NumeroOf);
         var etiquette = EtiquetteMagasin.LireComposant(contenu);
 
         var besoin = BesoinsMagasin(of).FirstOrDefault(b => string.Equals(b.CodeArticle, etiquette.CodeArticle, StringComparison.OrdinalIgnoreCase))
             ?? throw new RegleMetierException($"L'article {etiquette.CodeArticle} ne fait pas partie de la nomenclature de l'OF {of.NumeroOf}.");
 
+        var demandes = (await _repository.GetDemandesEnAttenteAsync(of.NumeroOf)).Where(d => d.CodeArticle == besoin.CodeArticle).ToList();
+        if (preparation.Statut != StatutsPreparationMagasin.EnCours &&
+            !(preparation.Statut == StatutsPreparationMagasin.Termine && demandes.Count > 0))
+            VerifierEnCours(preparation);
+
         if (preparation.MagPreparationOfLots.Any(l => l.CodeArticle == besoin.CodeArticle
                                                      && string.Equals(l.NumeroLotScanne, etiquette.NumeroLot, StringComparison.OrdinalIgnoreCase)))
-            throw new ScanEnDoubleException($"Le lot {etiquette.NumeroLot} de l'article {besoin.CodeArticle} est déjà scanné pour cet OF.");
+            throw new ScanEnDoubleException($"Le lot {etiquette.NumeroLot} de l'article {besoin.CodeArticle} est déjà enregistré pour cet OF : inutile de scanner les autres paquets de ce lot.");
+
+        var statutReception = await ControlerReceptionAsync(besoin, etiquette.NumeroLot, confirmerNonControle);
+        var premierLot = !await _repository.ComposantDejaScanneAsync(of.NumeroOf, besoin.CodeArticle);
 
         var lot = new MagPreparationOfLot
         {
             PreparationOfid = preparation.Id,
             CodeArticle = besoin.CodeArticle,
             NumeroLotScanne = etiquette.NumeroLot,
-            Quantite = etiquette.Quantite,
             QualityControlReport = etiquette.RapportControle,
             ScannedContent = EtiquetteMagasin.Normaliser(contenu),
-            DateScan = DateTime.Now
+            DateScan = DateTime.Now,
+            StatutReception = statutReception
         };
         _repository.AjouterLot(lot);
         // EF rattache déjà le lot à la préparation suivie (même clé) : l'ajouter encore le compterait deux fois.
         if (!preparation.MagPreparationOfLots.Contains(lot)) preparation.MagPreparationOfLots.Add(lot);
+
+        foreach (var demande in demandes)
+        {
+            demande.Statut = StatutsDemandeScan.Servie;
+            demande.DateServie = lot.DateScan;
+        }
+        if (premierLot)
+            await _repository.CompleterRegistreAsync(of.NumeroOf, besoin.CodeArticle,
+                besoin.CodeArticleNavigation?.Designation ?? besoin.CodeArticle, lot.NumeroLotScanne);
         await _repository.SaveChangesAsync();
 
-        return new ScanPreparationDto(VersDto(of, preparation), besoin.CodeArticle, VersDto(lot));
+        return new ScanPreparationDto(await VersDtoAsync(of, preparation), besoin.CodeArticle, VersDto(lot));
+    }
+
+    /// <summary>Statut de la réception du lot (null si l'article n'est pas un composant acheté).</summary>
+    private async Task<string?> ControlerReceptionAsync(MfgmatBesoinOf besoin, string numeroLot, bool confirmerNonControle)
+    {
+        if (!SuiviLots.ControleReception(besoin.CodeArticleNavigation)) return null;
+
+        var reception = await _repository.GetReceptionAsync(numeroLot, besoin.CodeArticle)
+            ?? throw new RegleMetierException(
+                $"Le lot {numeroLot} ne correspond à aucune réception de l'article {besoin.CodeArticle} : vérifiez le n° de réception sur l'étiquette.");
+        switch (reception.StatutControle)
+        {
+            case StatutsReception.Refusee:
+                throw new RegleMetierException($"La réception {numeroLot} de l'article {besoin.CodeArticle} est refusée au contrôle : ce lot ne peut pas être servi.");
+            case StatutsReception.NonControlee when !confirmerNonControle:
+                throw new ReceptionNonControleeException(
+                    $"La réception {numeroLot} de l'article {besoin.CodeArticle} n'est pas encore contrôlée. Voulez-vous la scanner quand même ?");
+            default:
+                return reception.StatutControle;
+        }
     }
 
     public async Task<PreparationDto> RetirerLotAsync(Guid preparationId, Guid lotId)
@@ -95,25 +146,23 @@ public class MagasinService : IMagasinService
         _repository.SupprimerLot(lot);
         preparation.MagPreparationOfLots.Remove(lot);
         await _repository.SaveChangesAsync();
-        return VersDto(await OfAsync(preparation.NumeroOf), preparation);
+        return await VersDtoAsync(await OfAsync(preparation.NumeroOf), preparation);
     }
 
-    /// <summary>Composants servis : l'OF devient disponible pour la production. Motif obligatoire s'il manque des composants.</summary>
+    /// <summary>Composants servis : l'OF devient disponible pour la production. Commentaire facultatif s'il manque des composants.</summary>
     public async Task<PreparationDto> TerminerPreparationAsync(Guid preparationId, string? motif)
     {
         var preparation = await PreparationEnCoursAsync(preparationId);
         var of = await OfAsync(preparation.NumeroOf);
 
-        // Composant servi : quantité scannée au moins égale à la quantité requise.
+        // Composant servi : au moins un lot scanné (la quantité n'est pas suivie, seuls les n° de lot comptent).
         var manquants = BesoinsMagasin(of)
-            .Select(b => (b.CodeArticle, b.QuantiteRequise, Servie: QuantiteServie(preparation.MagPreparationOfLots, b.CodeArticle)))
-            .Where(c => (c.Servie ?? 0) < c.QuantiteRequise)
-            .Select(c => $"{c.CodeArticle} ({c.Servie?.ToString("0.###") ?? "—"} / {c.QuantiteRequise:0.###})")
+            .Where(b => !preparation.MagPreparationOfLots.Any(l => l.CodeArticle == b.CodeArticle))
+            .Select(b => b.CodeArticle)
             .ToList();
         motif = string.IsNullOrWhiteSpace(motif) ? null : motif.Trim();
 
-        if (manquants.Count > 0 && motif == null)
-            throw new RegleMetierException($"Quantité requise non servie : {string.Join(", ", manquants)}. Scannez les lots manquants ou indiquez le motif de la préparation incomplète.");
+        // Commentaire facultatif : l'opérateur pourra demander au magasin les articles non scannés.
         if (motif?.Length > 300)
             throw new RegleMetierException("Le motif ne doit pas dépasser 300 caractères.");
 
@@ -121,7 +170,7 @@ public class MagasinService : IMagasinService
         preparation.DateFin = DateTime.Now;
         preparation.IncompleteReason = manquants.Count > 0 ? motif : null;
         await _repository.SaveChangesAsync();
-        return VersDto(of, preparation);
+        return await VersDtoAsync(of, preparation);
     }
 
     /// <summary>Abandon d'une préparation en cours : une nouvelle pourra être ouverte pour l'OF.</summary>
@@ -131,7 +180,7 @@ public class MagasinService : IMagasinService
         preparation.Statut = StatutsPreparationMagasin.Annule;
         preparation.DateFin = DateTime.Now;
         await _repository.SaveChangesAsync();
-        return VersDto(await OfAsync(preparation.NumeroOf), null);
+        return await VersDtoAsync(await OfAsync(preparation.NumeroOf), null);
     }
 
     // ───────────────────────────── Expédition des BL ─────────────────────────────
@@ -214,11 +263,16 @@ public class MagasinService : IMagasinService
     {
         var preparation = await _repository.GetPreparationAsync(id)
             ?? throw new RessourceIntrouvableException("Préparation introuvable.");
+        VerifierEnCours(preparation);
+        return preparation;
+    }
+
+    private static void VerifierEnCours(MagPreparationOf preparation)
+    {
         if (preparation.Statut != StatutsPreparationMagasin.EnCours)
             throw new EtatExecutionInvalideException(preparation.Statut == StatutsPreparationMagasin.Termine
                 ? "Cette préparation est terminée : elle ne peut plus être modifiée."
                 : "Cette préparation est annulée.");
-        return preparation;
     }
 
     private async Task<MagExpeditionBl> ExpeditionEnCoursAsync(Guid id)
@@ -241,9 +295,16 @@ public class MagasinService : IMagasinService
     /// les fabrique ; l'opérateur choisit leur OF dans le registre de traçabilité.
     /// </summary>
     private static IEnumerable<MfgmatBesoinOf> BesoinsMagasin(MfgheadOrdreFabrication of) =>
-        of.MfgmatBesoinOfs.Where(b => b.CodeArticleNavigation is not { TypeArticle: "SF" } a || a.NatureArticleCode == "PISTON");
+        of.MfgmatBesoinOfs.Where(b => SuiviLots.ServiParMagasin(b.CodeArticleNavigation));
 
-    private static PreparationDto VersDto(MfgheadOrdreFabrication of, MagPreparationOf? preparation)
+    private async Task<PreparationDto> VersDtoAsync(MfgheadOrdreFabrication of, MagPreparationOf? preparation)
+    {
+        var demandes = (await _repository.GetDemandesEnAttenteAsync(of.NumeroOf))
+            .Select(d => d.CodeArticle).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return VersDto(of, preparation, demandes);
+    }
+
+    private static PreparationDto VersDto(MfgheadOrdreFabrication of, MagPreparationOf? preparation, IReadOnlySet<string> demandes)
     {
         var lots = preparation?.MagPreparationOfLots.ToList() ?? new List<MagPreparationOfLot>();
         var composants = BesoinsMagasin(of)
@@ -251,15 +312,14 @@ public class MagasinService : IMagasinService
             .Select(b =>
             {
                 var lotsArticle = lots.Where(l => l.CodeArticle == b.CodeArticle).OrderBy(l => l.DateScan).ToList();
-                var servie = QuantiteServie(lotsArticle, b.CodeArticle);
                 return new ComposantPreparationDto(
                     b.CodeArticle,
                     b.CodeArticleNavigation?.Designation ?? b.CodeArticle,
                     b.CodeArticleNavigation?.NatureArticleCodeNavigation?.Libelle,
                     b.QuantiteRequise,
-                    servie,
-                    (servie ?? 0) >= b.QuantiteRequise,
-                    lotsArticle.Select(VersDto).ToList());
+                    lotsArticle.Count > 0,
+                    lotsArticle.Select(VersDto).ToList(),
+                    demandes.Contains(b.CodeArticle));
             })
             .ToList();
 
@@ -269,18 +329,12 @@ public class MagasinService : IMagasinService
             of.CodeArticleNavigation?.NatureArticleCodeNavigation?.Libelle,
             of.QuantitePrevue,
             preparation?.Statut, preparation?.MatriculeMagasinier, preparation?.DateDebut, preparation?.DateFin, preparation?.IncompleteReason,
-            composants.Count(c => c.Servi), composants);
-    }
-
-    /// <summary>Somme des quantités des étiquettes scannées pour l'article (null si aucune n'en indique).</summary>
-    private static decimal? QuantiteServie(IEnumerable<MagPreparationOfLot> lots, string codeArticle)
-    {
-        var quantites = lots.Where(l => l.CodeArticle == codeArticle && l.Quantite.HasValue).Select(l => l.Quantite!.Value).ToList();
-        return quantites.Count > 0 ? quantites.Sum() : null;
+            composants.Count(c => c.Servi), composants,
+            preparation?.Statut == StatutsPreparationMagasin.Termine && composants.Any(c => c.DemandeParOperateur));
     }
 
     private static LotScanneDto VersDto(MagPreparationOfLot l) =>
-        new(l.Id, l.NumeroLotScanne, l.Quantite, l.QualityControlReport, l.DateScan);
+        new(l.Id, l.NumeroLotScanne, l.QualityControlReport, l.DateScan, l.StatutReception);
 
     private static ExpeditionDto VersDto(Sdelivery bl, MagExpeditionBl? expedition) => new(
         expedition?.Id, bl.NumeroBl, bl.CodeClient, bl.DateExpedition, bl.StatutBl,

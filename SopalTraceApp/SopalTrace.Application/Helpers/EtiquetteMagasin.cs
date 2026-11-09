@@ -1,20 +1,22 @@
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using SopalTrace.Domain.Exceptions;
 
 namespace SopalTrace.Application.Helpers;
 
-/// <summary>Contenu d'une étiquette de composant : article, lot, rapport de contrôle rapide et quantité (facultatifs).</summary>
-public record EtiquetteComposant(string CodeArticle, string NumeroLot, string? RapportControle, decimal? Quantite);
+/// <summary>
+/// Contenu d'une étiquette de composant : article, lot et rapport de contrôle (obligatoires). Pas de quantité : la
+/// quantité d'un lot est répartie sur plusieurs paquets qui portent le même n° de lot, seul le n° de lot compte.
+/// </summary>
+public record EtiquetteComposant(string CodeArticle, string NumeroLot, string? RapportControle);
 
 /// <summary>
 /// Lecture des codes scannés au magasin. La douchette fonctionne comme un clavier : elle « tape » le contenu
 /// puis Entrée. Le serveur refait toute la lecture (le front n'est qu'une aide à la saisie) :
 /// <list type="bullet">
 /// <item>nettoyage : caractères de contrôle, préfixe d'identification de symbologie (« ]Q1 », « ]C1 »…) ;</item>
-/// <item>étiquette composant au format « cd:ARTICLE/lot:LOT[/rpt:RAPPORT][/qty:QUANTITE] » (séparateurs / | ;)
-///   ou positionnel « ARTICLE;LOT[;RAPPORT[;QUANTITE]] » ;</item>
+/// <item>étiquette composant au format « cd:ARTICLE/lot:LOT/rpt:RAPPORT » (séparateurs / | ;, autres champs ignorés)
+///   ou positionnel « ARTICLE;LOT;RAPPORT » ;</item>
 /// <item>OF ou BL : le numéro seul, ou « of:NUMERO » / « bl:NUMERO ».</item>
 /// </list>
 /// </summary>
@@ -24,7 +26,7 @@ public static class EtiquetteMagasin
     private const int LongueurCode = 30;
     private const int LongueurLot = 100;
 
-    public const string FormatsComposant = "« cd:ARTICLE/lot:LOT/rpt:RAPPORT/qty:QUANTITE » ou « ARTICLE;LOT;RAPPORT;QUANTITE » (rapport et quantité facultatifs)";
+    public const string FormatsComposant = "« cd:ARTICLE/lot:LOT/rpt:RAPPORT » ou « ARTICLE;LOT;RAPPORT »";
 
     private static readonly Regex PrefixeSymbologie = new(@"^\][A-Za-z][0-9A-Za-z]", RegexOptions.Compiled);
     private static readonly Regex NumeroDocument = new(@"^[A-Za-z0-9][A-Za-z0-9_\-\.]*$", RegexOptions.Compiled);
@@ -59,7 +61,8 @@ public static class EtiquetteMagasin
     public static EtiquetteComposant LireComposant(string? brut)
     {
         var texte = Normaliser(brut);
-        string? article, lot, rapport, quantite;
+        string? article, lot, rapport;
+        // Article, lot et rapport de contrôle sont tous obligatoires.
 
         if (texte.Contains(':'))
         {
@@ -72,24 +75,24 @@ public static class EtiquetteMagasin
             article = champs.GetValueOrDefault("cd");
             lot = champs.GetValueOrDefault("lot");
             rapport = champs.GetValueOrDefault("rpt");
-            quantite = champs.GetValueOrDefault("qty");
         }
         else
         {
             var parts = texte.Split(';', StringSplitOptions.TrimEntries);
-            if (parts.Length < 2 || parts.Length > 4) throw FormatInconnu(texte);
+            if (parts.Length < 2 || parts.Length > 3) throw FormatInconnu(texte);
             article = parts[0];
             lot = parts[1];
             rapport = parts.Length > 2 ? parts[2] : null;
-            quantite = parts.Length > 3 ? parts[3] : null;
         }
 
         if (string.IsNullOrWhiteSpace(article) || string.IsNullOrWhiteSpace(lot)) throw FormatInconnu(texte);
+        if (string.IsNullOrWhiteSpace(rapport))
+            throw new EtiquetteIllisibleException($"N° de rapport de contrôle absent de l'étiquette (« {Tronquer(texte)} »). Formats attendus : {FormatsComposant}.");
         if (article.Length > LongueurCode) throw new EtiquetteIllisibleException($"Code article trop long (« {article} »).");
         if (lot.Length > LongueurLot) throw new EtiquetteIllisibleException("Numéro de lot trop long.");
         if (rapport?.Length > LongueurLot) throw new EtiquetteIllisibleException("Numéro de rapport de contrôle trop long.");
 
-        return new EtiquetteComposant(article, lot, string.IsNullOrWhiteSpace(rapport) ? null : rapport, LireQuantite(quantite));
+        return new EtiquetteComposant(article, lot, rapport);
     }
 
     /// <summary>Numéro d'OF scanné (étiquette de l'OF) : le numéro seul ou « of:NUMERO ».</summary>
@@ -105,14 +108,6 @@ public static class EtiquetteMagasin
         if (texte.Length > LongueurCode || !NumeroDocument.IsMatch(texte))
             throw new EtiquetteIllisibleException($"« {Tronquer(texte)} » n'est pas un numéro de {nom} valide.");
         return texte;
-    }
-
-    private static decimal? LireQuantite(string? valeur)
-    {
-        if (string.IsNullOrWhiteSpace(valeur)) return null;
-        if (!decimal.TryParse(valeur.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var q) || q <= 0)
-            throw new EtiquetteIllisibleException($"Quantité « {valeur} » invalide sur l'étiquette.");
-        return q;
     }
 
     private static EtiquetteIllisibleException FormatInconnu(string texte) =>

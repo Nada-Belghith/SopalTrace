@@ -11,6 +11,12 @@ namespace SopalTrace.Application.DTOs.Tracabilite
         public List<RegistreTracabiliteRowDto> LignesHistorique { get; set; } = new();
         public List<ComposantDisponibleDto> ComposantsDisponibles { get; set; } = new();
 
+        /// <summary>
+        /// Composants de la nomenclature servis par le magasin et pas encore scannés : l'opérateur
+        /// peut en demander le scan au magasinier.
+        /// </summary>
+        public List<ArticleNonScanneDto> ArticlesNonScannes { get; set; } = new();
+
         /// <summary>Équipe en production : la seule qui ajoute des lignes et confirme ses lots.</summary>
         public string? EquipeSaisie { get; set; }
         public bool PeutSaisir { get; set; }
@@ -44,6 +50,8 @@ namespace SopalTrace.Application.DTOs.Tracabilite
         public DateTime? AnnuleeLe { get; set; }
         public string? AnnuleePar { get; set; }
         public string? MotifAnnulation { get; set; }
+        /// <summary>Ligne d'un registre validé par son équipe sur le poste : figée, elle ne peut plus être annulée.</summary>
+        public bool Validee { get; set; }
         public List<ComposantSelectionneDto> Composants { get; set; } = new();
     }
 
@@ -75,6 +83,24 @@ namespace SopalTrace.Application.DTOs.Tracabilite
         [StringLength(100)]
         public string? Volant { get; set; }
         public List<ComposantSelectionneDto> Composants { get; set; } = new();
+    }
+
+    public class ArticleNonScanneDto
+    {
+        public string CodeArticle { get; set; } = null!;
+        public string Designation { get; set; } = null!;
+        /// <summary>Scan déjà demandé au magasin (demande en attente).</summary>
+        public bool Demande { get; set; }
+        public DateTime? DateDemande { get; set; }
+    }
+
+    /// <summary>Articles de la nomenclature dont l'opérateur demande le scan au magasinier.</summary>
+    public class DemandeScanRequestDto
+    {
+        [Required, StringLength(30)]
+        public string PosteCode { get; set; } = string.Empty;
+        [Required, MinLength(1)]
+        public List<string> CodesArticles { get; set; } = new();
     }
 
     public class AnnulerLigneTracabiliteDto

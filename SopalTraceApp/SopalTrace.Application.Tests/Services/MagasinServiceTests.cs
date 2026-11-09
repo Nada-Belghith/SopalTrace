@@ -40,6 +40,97 @@ namespace SopalTrace.Application.Tests.Services
             _preparation = new MagPreparationOf { Id = Guid.NewGuid(), NumeroOf = NumeroOf, Statut = StatutsPreparationMagasin.EnCours, MatriculeMagasinier = Magasinier };
             _repository.Setup(r => r.GetOfAvecNomenclatureAsync(NumeroOf)).ReturnsAsync(_of);
             _repository.Setup(r => r.GetPreparationAsync(_preparation.Id)).ReturnsAsync(_preparation);
+            _repository.Setup(r => r.GetDemandesEnAttenteAsync(It.IsAny<string?>())).ReturnsAsync(() => _demandes.Where(d => d.Statut == StatutsDemandeScan.EnAttente).ToList());
+        }
+
+        private readonly List<MagDemandeScan> _demandes = new();
+
+        /// <summary>Ajoute à l'OF un composant acheté (son lot est contrôlé contre les réceptions Sage).</summary>
+        private void AjouterComposantAchete(string code) =>
+            _of.MfgmatBesoinOfs.Add(new() { NumeroOf = NumeroOf, CodeArticle = code, QuantiteRequise = 10,
+                CodeArticleNavigation = new Article { CodeArticle = code, Designation = code, TypeArticle = "COMPOSANT", NatureArticleCode = "JOINT" } });
+
+        private void Reception(string numero, string code, string statut) =>
+            _repository.Setup(r => r.GetReceptionAsync(numero, code)).ReturnsAsync(new Reception { NumeroReception = numero, CodeArticle = code, StatutControle = statut });
+
+        // ───────────── Contrôle des réceptions ─────────────
+
+        [Fact]
+        public async Task Scan_ComposantAchete_SansReception_Refuse()
+        {
+            AjouterComposantAchete("GOUP-1");
+            var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.ScannerComposantAsync(_preparation.Id, "GOUP-1;R999;QC1"));
+            Assert.Contains("aucune réception", ex.Message);
+            Assert.Empty(_preparation.MagPreparationOfLots);
+        }
+
+        [Fact]
+        public async Task Scan_ReceptionRefusee_Refuse()
+        {
+            AjouterComposantAchete("GOUP-1");
+            Reception("R1", "GOUP-1", StatutsReception.Refusee);
+            var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.ScannerComposantAsync(_preparation.Id, "GOUP-1;R1;QC1"));
+            Assert.Contains("refusée", ex.Message);
+        }
+
+        [Theory]
+        [InlineData("A")]
+        [InlineData("AD")]
+        public async Task Scan_ReceptionAcceptee_EnregistreLeStatut(string statut)
+        {
+            AjouterComposantAchete("GOUP-1");
+            Reception("R1", "GOUP-1", statut);
+            var resultat = await _service.ScannerComposantAsync(_preparation.Id, "GOUP-1;R1;QC1");
+            Assert.Equal(statut, resultat.Lot.StatutReception);
+        }
+
+        [Fact]
+        public async Task Scan_ReceptionNonControlee_DemandeConfirmation()
+        {
+            AjouterComposantAchete("GOUP-1");
+            Reception("R1", "GOUP-1", StatutsReception.NonControlee);
+            await Assert.ThrowsAsync<ReceptionNonControleeException>(() => _service.ScannerComposantAsync(_preparation.Id, "GOUP-1;R1;QC1"));
+            Assert.Empty(_preparation.MagPreparationOfLots);
+
+            var resultat = await _service.ScannerComposantAsync(_preparation.Id, "GOUP-1;R1;QC1", confirmerNonControle: true);
+            Assert.Equal("Q", resultat.Lot.StatutReception);
+        }
+
+        [Fact]
+        public async Task Scan_SemiFabrique_PasDeControleDeReception()
+        {
+            _of.MfgmatBesoinOfs.Add(new() { NumeroOf = NumeroOf, CodeArticle = "PISTON-1", QuantiteRequise = 10,
+                CodeArticleNavigation = new Article { CodeArticle = "PISTON-1", TypeArticle = "COMPOSANT", NatureArticleCode = NaturesArticle.Piston } });
+            var resultat = await _service.ScannerComposantAsync(_preparation.Id, "PISTON-1;25091034;QC1");
+            Assert.Null(resultat.Lot.StatutReception);
+        }
+
+        // ───────────── Demandes de l'opérateur ─────────────
+
+        [Fact]
+        public async Task Scan_PreparationTerminee_ArticleDemande_AccepteEtDemandeServie()
+        {
+            _preparation.Statut = StatutsPreparationMagasin.Termine;
+            var demande = new MagDemandeScan { Id = Guid.NewGuid(), NumeroOf = NumeroOf, CodeArticle = "JOINT-1", Statut = StatutsDemandeScan.EnAttente, MatriculeDemandeur = "55555" };
+            _demandes.Add(demande);
+            Assert.True((await _service.GetOfAsync(NumeroOf)).Composants.First(c => c.CodeArticle == "JOINT-1").DemandeParOperateur);
+
+            await Assert.ThrowsAsync<EtatExecutionInvalideException>(() => _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1;QC1"));
+            await _service.ScannerComposantAsync(_preparation.Id, "JOINT-1;L1;QC1");
+
+            Assert.Equal(StatutsDemandeScan.Servie, demande.Statut);
+            Assert.NotNull(demande.DateServie);
+        }
+
+        [Fact]
+        public async Task Scan_PremierLotDuComposant_CompleteLeRegistre()
+        {
+            await _service.ScannerComposantAsync(_preparation.Id, "JOINT-1;L1;QC1");
+            _repository.Verify(r => r.CompleterRegistreAsync(NumeroOf, "JOINT-1", "JOINT-1", "L1"), Times.Once);
+
+            _repository.Setup(r => r.ComposantDejaScanneAsync(NumeroOf, "JOINT-1")).ReturnsAsync(true);
+            await _service.ScannerComposantAsync(_preparation.Id, "JOINT-1;L2;QC1");
+            _repository.Verify(r => r.CompleterRegistreAsync(NumeroOf, "JOINT-1", It.IsAny<string>(), "L2"), Times.Never);
         }
 
         // ───────────── Préparation ─────────────
@@ -67,10 +158,10 @@ namespace SopalTrace.Application.Tests.Services
             var dto = await _service.OuvrirPreparationAsync(NumeroOf);
 
             Assert.Equal(new[] { "CORPS-1", "JOINT-1", "SF-PISTON" }, dto.Composants.Select(c => c.CodeArticle).ToArray());
-            await Assert.ThrowsAsync<RegleMetierException>(() => _service.ScannerComposantAsync(_preparation.Id, "SF-CORPS;L1"));
+            await Assert.ThrowsAsync<RegleMetierException>(() => _service.ScannerComposantAsync(_preparation.Id, "SF-CORPS;L1;QC1"));
 
             foreach (var code in new[] { "CORPS-1", "JOINT-1", "SF-PISTON" })
-                await _service.ScannerComposantAsync(_preparation.Id, $"cd:{code}/lot:L1/qty:200");
+                await _service.ScannerComposantAsync(_preparation.Id, $"cd:{code}/lot:L1/rpt:QC1");
             var termine = await _service.TerminerPreparationAsync(_preparation.Id, null);
             Assert.Null(termine.MotifIncomplet);
         }
@@ -87,31 +178,32 @@ namespace SopalTrace.Application.Tests.Services
         }
 
         [Fact]
-        public async Task Scan_ArticleDeLaNomenclature_EnregistreLotQuantiteEtRapport()
+        public async Task Scan_ArticleDeLaNomenclature_EnregistreLotEtRapport_ComposantServi()
         {
-            var resultat = await _service.ScannerComposantAsync(_preparation.Id, "cd:corps-1/lot:L1/rpt:QC1/qty:40");
+            var resultat = await _service.ScannerComposantAsync(_preparation.Id, "cd:corps-1/lot:L1/rpt:QC1");
 
             var lot = Assert.Single(_preparation.MagPreparationOfLots);
-            Assert.Equal(("CORPS-1", "L1", "QC1", 40m), (lot.CodeArticle, lot.NumeroLotScanne, lot.QualityControlReport, lot.Quantite));
-            Assert.Equal("cd:corps-1/lot:L1/rpt:QC1/qty:40", lot.ScannedContent);
-            // 40 sur 100 requis : pas encore servi.
-            Assert.Equal(0, resultat.Preparation.ComposantsServis);
-            Assert.Equal(40m, resultat.Preparation.Composants.First(c => c.CodeArticle == "CORPS-1").QuantiteServie);
+            Assert.Equal(("CORPS-1", "L1", "QC1"), (lot.CodeArticle, lot.NumeroLotScanne, lot.QualityControlReport));
+            Assert.Null(lot.Quantite);
+            Assert.Equal("cd:corps-1/lot:L1/rpt:QC1", lot.ScannedContent);
+            // Un lot scanné suffit : la quantité n'est pas suivie.
+            Assert.Equal(1, resultat.Preparation.ComposantsServis);
+            Assert.True(resultat.Preparation.Composants.First(c => c.CodeArticle == "CORPS-1").Servi);
         }
 
         [Fact]
         public async Task Scan_ArticleHorsNomenclature_Refuse()
         {
-            await Assert.ThrowsAsync<RegleMetierException>(() => _service.ScannerComposantAsync(_preparation.Id, "VIS-9;L1"));
+            await Assert.ThrowsAsync<RegleMetierException>(() => _service.ScannerComposantAsync(_preparation.Id, "VIS-9;L1;QC1"));
             Assert.Empty(_preparation.MagPreparationOfLots);
         }
 
         [Fact]
         public async Task Scan_MemeLotDeuxFois_409()
         {
-            await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1");
+            await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1;QC1");
 
-            await Assert.ThrowsAsync<ScanEnDoubleException>(() => _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;l1"));
+            await Assert.ThrowsAsync<ScanEnDoubleException>(() => _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;l1;QC1"));
             Assert.Single(_preparation.MagPreparationOfLots);
         }
 
@@ -119,37 +211,24 @@ namespace SopalTrace.Application.Tests.Services
         public async Task Scan_PreparationTerminee_Refuse()
         {
             _preparation.Statut = StatutsPreparationMagasin.Termine;
-            await Assert.ThrowsAsync<EtatExecutionInvalideException>(() => _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1"));
+            await Assert.ThrowsAsync<EtatExecutionInvalideException>(() => _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1;QC1"));
         }
 
         [Fact]
-        public async Task Terminer_ComposantManquantSansMotif_Refuse()
+        public async Task Terminer_ComposantManquantSansCommentaire_Termine()
         {
-            await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1");
+            await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1;QC1");
 
-            var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.TerminerPreparationAsync(_preparation.Id, " "));
-            Assert.Contains("JOINT-1", ex.Message);
-            Assert.Equal(StatutsPreparationMagasin.EnCours, _preparation.Statut);
-        }
-
-        [Fact]
-        public async Task Terminer_QuantiteInferieureAuRequis_RefuseSansMotif()
-        {
-            await _service.ScannerComposantAsync(_preparation.Id, "cd:CORPS-1/lot:L1/qty:100");
-            var scan = await _service.ScannerComposantAsync(_preparation.Id, "cd:JOINT-1/lot:L2/qty:150");
-
-            var joint = scan.Preparation.Composants.First(c => c.CodeArticle == "JOINT-1");
-            Assert.Equal((150m, false), (joint.QuantiteServie, joint.Servi));
-            Assert.Equal(1, scan.Preparation.ComposantsServis);
-            var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.TerminerPreparationAsync(_preparation.Id, null));
-            Assert.Contains("JOINT-1 (150 / 200)", ex.Message);
-            Assert.DoesNotContain("CORPS-1", ex.Message);
+            // Le commentaire est facultatif : la préparation se termine sans lui.
+            await _service.TerminerPreparationAsync(_preparation.Id, " ");
+            Assert.Equal(StatutsPreparationMagasin.Termine, _preparation.Statut);
+            Assert.Null(_preparation.IncompleteReason);
         }
 
         [Fact]
         public async Task Terminer_ComposantManquantAvecMotif_TermineEtGardeLeMotif()
         {
-            await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1");
+            await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1;QC1");
 
             await _service.TerminerPreparationAsync(_preparation.Id, "Joints en rupture, livrés demain");
 
@@ -160,9 +239,9 @@ namespace SopalTrace.Application.Tests.Services
         [Fact]
         public async Task Terminer_Complet_SansMotif()
         {
-            await _service.ScannerComposantAsync(_preparation.Id, "cd:CORPS-1/lot:L1/qty:100");
-            await _service.ScannerComposantAsync(_preparation.Id, "cd:JOINT-1/lot:L2/qty:120");
-            await _service.ScannerComposantAsync(_preparation.Id, "cd:JOINT-1/lot:L3/qty:80");
+            await _service.ScannerComposantAsync(_preparation.Id, "cd:CORPS-1/lot:L1/rpt:QC1");
+            await _service.ScannerComposantAsync(_preparation.Id, "cd:JOINT-1/lot:L2/rpt:QC1");
+            await _service.ScannerComposantAsync(_preparation.Id, "cd:JOINT-1/lot:L3/rpt:QC1");
 
             await _service.TerminerPreparationAsync(_preparation.Id, "inutile");
 
@@ -173,7 +252,7 @@ namespace SopalTrace.Application.Tests.Services
         [Fact]
         public async Task RetirerLot_SupprimeLeScan()
         {
-            var scan = await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1");
+            var scan = await _service.ScannerComposantAsync(_preparation.Id, "CORPS-1;L1;QC1");
 
             var dto = await _service.RetirerLotAsync(_preparation.Id, scan.Lot.Id);
 

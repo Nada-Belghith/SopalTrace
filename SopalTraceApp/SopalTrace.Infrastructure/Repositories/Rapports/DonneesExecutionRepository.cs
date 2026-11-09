@@ -138,6 +138,19 @@ public class DonneesExecutionRepository : IDonneesExecutionRepository
             .Select(t => new TrancheRapport(t.TrancheHoraire, t.ResultatFinal, t.DetailsNc, t.ActionsCorrection, t.MatriculeApprobateur))
             .ToListAsync();
 
+    public Task<List<Guid>> GetStatutsPlanAssDuJourAsync(Guid execControleOfId, string posteCode, DateTime? jour)
+    {
+        var debut = jour?.Date;
+        var fin = debut?.AddDays(1);
+        return _context.ExecControleDocumentStatuts.AsNoTracking()
+            .Where(s => s.ExecControleOfId == execControleOfId && s.PosteCode == posteCode
+                        && s.TypeDocument == TypesDocumentExecution.PlanAssemblage
+                        && (debut == null || (s.DateExecution >= debut && s.DateExecution < fin)))
+            .OrderBy(s => s.Equipe).ThenBy(s => s.DateExecution)
+            .Select(s => s.Id)
+            .ToListAsync();
+    }
+
     public async Task<PlanVerifMachineRapport?> GetPlanVerifMachineAsync(Guid documentEnteteId)
     {
         var entete = await _context.DocumentEntetes.AsNoTracking()

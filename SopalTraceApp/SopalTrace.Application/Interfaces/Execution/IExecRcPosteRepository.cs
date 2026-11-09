@@ -26,6 +26,8 @@ namespace SopalTrace.Application.Interfaces.Execution
         Task<T> SousVerrouPosteAsync<T>(Guid execControleOfId, string posteCode, Func<Task<T>> operation);
         /// <summary>Quantité lancée de l'OF (ERP).</summary>
         Task<decimal> GetQuantiteLanceeAsync(Guid execControleOfId);
+        /// <summary>Numéro de l'OF de l'exécution.</summary>
+        Task<string?> GetNumeroOfAsync(Guid execControleOfId);
         Task<DocumentEntete?> GetPlanByIdAsync(Guid id);
         Task<DocumentEntete?> GetPlanActifByPosteAsync(string posteCode, Guid execControleOfId);
         /// <summary>Validations des équipes (marqueurs par session) sur le poste : du jour de production donné, ou de tous les jours.</summary>

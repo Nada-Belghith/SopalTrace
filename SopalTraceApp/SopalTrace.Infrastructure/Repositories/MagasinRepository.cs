@@ -37,6 +37,44 @@ public class MagasinRepository : IMagasinRepository
     public void AjouterLot(MagPreparationOfLot lot) => _context.MagPreparationOfLots.Add(lot);
     public void SupprimerLot(MagPreparationOfLot lot) => _context.MagPreparationOfLots.Remove(lot);
 
+    public async Task<Reception?> GetReceptionAsync(string numeroReception, string codeArticle) =>
+        await _context.Receptions.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.NumeroReception == numeroReception && r.CodeArticle == codeArticle);
+
+    public async Task<List<MagDemandeScan>> GetDemandesEnAttenteAsync(string? numeroOf = null) =>
+        await _context.MagDemandeScans
+            .Include(d => d.CodeArticleNavigation)
+            .Where(d => d.Statut == StatutsDemandeScan.EnAttente && (numeroOf == null || d.NumeroOf == numeroOf))
+            .OrderBy(d => d.DateDemande)
+            .ToListAsync();
+
+    public void AjouterDemande(MagDemandeScan demande) => _context.MagDemandeScans.Add(demande);
+
+    public async Task<bool> ComposantDejaScanneAsync(string numeroOf, string codeArticle) =>
+        await _context.MagPreparationOfLots.AnyAsync(l => l.CodeArticle == codeArticle &&
+            l.PreparationOf.NumeroOf == numeroOf && l.PreparationOf.Statut != StatutsPreparationMagasin.Annule);
+
+    public async Task CompleterRegistreAsync(string numeroOf, string codeArticle, string designation, string lot)
+    {
+        // Les lignes d'un registre déjà validé par son équipe sur le poste restent figées.
+        var lignes = await _context.ExecRegistreTracabilites
+            .Where(r => r.ExecControleOf.NumeroOf == numeroOf && r.CancelledAt == null &&
+                        !r.ExecRegistreTracabiliteComposants.Any(c => c.CodeArticle == codeArticle) &&
+                        !_context.ExecControleDocumentStatuts.Any(s => s.ExecControleOfId == r.ExecControleOfId &&
+                            s.TypeDocument == TypesDocumentExecution.RegistreTracabilite && s.EstTermine &&
+                            s.SessionId == r.SessionId && s.PosteCode == r.PosteCode))
+            .ToListAsync();
+        foreach (var ligne in lignes)
+            _context.ExecRegistreTracabiliteComposants.Add(new ExecRegistreTracabiliteComposant
+            {
+                Id = Guid.NewGuid(),
+                RegistreTracabiliteId = ligne.Id,
+                CodeArticle = codeArticle,
+                DesignationComposant = designation,
+                LotSelectionne = lot
+            });
+    }
+
     public async Task<Sdelivery?> GetBlAsync(string numeroBl) =>
         await _context.Sdeliveries.AsNoTracking().FirstOrDefaultAsync(b => b.NumeroBl == numeroBl);
 

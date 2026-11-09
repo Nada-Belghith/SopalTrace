@@ -46,16 +46,6 @@ export function usePlanWizard() {
     }
   };
 
-  // Utilisation stricte de 1 ou 0
-  const isGenerique = ref(0);
-
-  // 🔍 DEBUG : Affiche les infos de vérification
-  const debugInfo = ref({
-    natureLookup: null,
-    isGeneriqueValue: 0,
-    timestamp: null
-  });
-
   const operationCode = ref('');
   const posteCode = ref('');   // Poste de travail BDD (ex : PAS71, PAS72, PAS78)
   const familleCode = ref(''); // Famille d'article (uniquement pour PF)
@@ -129,24 +119,6 @@ export function usePlanWizard() {
       natureComposantCode.value = articleData.natureComposantCode || '';
       familleCode.value = articleData.familleProduitCode || articleData.FamilleProduitCode || '';
       isArticleValid.value = true;
-
-      // 🔧 Récupérer estGenerique depuis la table naturesComposant du store
-      const nature = refStore.naturesComposant?.find(n => {
-        const nCode = n.code || n.Code;
-        const aCode = articleData.natureComposantCode || articleData.NatureComposantCode;
-        return nCode && aCode && String(nCode).trim().toUpperCase() === String(aCode).trim().toUpperCase();
-      });
-
-      isGenerique.value = (nature?.estGenerique || nature?.EstGenerique) === true ? 1 : 0;
-
-      // 🔍 DEBUG : Stocker les infos pour l'inspecteur
-      debugInfo.value = {
-        natureLookup: nature,
-        isGeneriqueValue: isGenerique.value,
-        timestamp: new Date().toLocaleTimeString(),
-        articleCode: articleData.natureComposantCode || articleData.NatureComposantCode,
-        allNatures: refStore.naturesComposant
-      };
 
       operationCode.value = '';
       posteCode.value = '';
@@ -239,12 +211,6 @@ export function usePlanWizard() {
   // ÉTAPE 3: CHARGEMENT DES MODÈLES (Déclenché par événement)
   // ============================================================================
   const chargerModelesFiltrés = async () => {
-    // ❌ BLOQUER SI ARTICLE GÉNÉRIQUE
-    if (isGenerique.value === 1) {
-      availableModeles.value = [];
-      return;
-    }
-
     if (!typeRobinetCode.value || !natureComposantCode.value || !operationCode.value) return;
 
     isLoadingSources.value = true;
@@ -278,11 +244,6 @@ export function usePlanWizard() {
   // ÉTAPE 3B: CHARGEMENT DES PLANS EXISTANTS (Pour clonage)
   // ============================================================================
   const chargerPlansFiltrés = async () => {
-    if (isGenerique.value === 1) {
-      availablePlans.value = [];
-      return;
-    }
-
     isLoadingSources.value = true;
     try {
       // Filtrer par Type, Nature et Opération pour proposer des plans pertinents à cloner
@@ -417,7 +378,6 @@ export function usePlanWizard() {
   };
 
   const canGeneratePlan = () => {
-    if (isGenerique.value === 1) return false;
     if (isPlanCreationBlocked.value) return false;
     if (requiertPoste.value && !posteCode.value) return false;
     if (requiertFamille.value && !familleCode.value) return false;
@@ -436,7 +396,6 @@ export function usePlanWizard() {
     posteCode.value = '';
     familleCode.value = '';
     isArticleValid.value = false;
-    isGenerique.value = 0;
     sourceType.value = null;
     selectedSourceId.value = null;
     refFormulaireCodeReference.value = 'PRC';
@@ -446,8 +405,8 @@ export function usePlanWizard() {
 
   return {
     codeArticleSage, designationArticle, typeRobinetCode, natureComposantCode, operationCode, posteCode,
-    isArticleValid, isCheckingArticle, isGenerique, sourceType, selectedSourceId, refFormulaireCodeReference, isGenerating, isLoadingSources,
-    availableModeles, availablePlans, operationsFiltrees, debugInfo,
+    isArticleValid, isCheckingArticle, sourceType, selectedSourceId, refFormulaireCodeReference, isGenerating, isLoadingSources,
+    availableModeles, availablePlans, operationsFiltrees,
     requiertPoste, postesDisponibles, requiertFamille, famillesFiltrees, familleCode, isPlanCreationBlocked, hasValidStructure,
     filteredArticles, isSearchingArticles, searchArticles,
     verifierArticleERP, genererPlan, canGeneratePlan, reset,

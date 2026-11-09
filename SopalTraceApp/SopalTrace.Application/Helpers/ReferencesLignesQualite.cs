@@ -26,11 +26,13 @@ public static class ReferencesLignesQualite
     private const int LongueurCodeInstrument = 40;
     private const int LongueurDesignationInstrument = 100;
 
-    public static async Task CompleterAsync(IEnumerable<DocumentSection>? sections, IDictionnaireQualiteRepository repo)
+    // typeDocumentCode : type du document (titres propres au plan de produit fini) ; null pour les modèles et plans de fabrication.
+    public static async Task CompleterAsync(IEnumerable<DocumentSection>? sections, IDictionnaireQualiteRepository repo,
+        string? typeDocumentCode = null)
     {
         if (sections == null) return;
         var liste = sections.ToList();
-        await NormaliserLibellesAsync(liste, repo);
+        await NormaliserLibellesAsync(liste, repo, typeDocumentCode);
 
         var lignes = liste.Where(s => s.DocumentLignes != null).SelectMany(s => s.DocumentLignes).ToList();
         if (lignes.Count == 0) return;
@@ -48,10 +50,11 @@ public static class ReferencesLignesQualite
     }
 
     /// <summary>
-    /// Libellé enregistré = libellé du type + périodicité (<see cref="LibellesSection"/>) : la base, l'API et
+    /// Libellé enregistré = titre du type + périodicité (<see cref="LibellesSection"/>) : la base, l'API et
     /// l'affichage donnent toujours le même titre, quel que soit le texte envoyé par l'éditeur ou l'import.
     /// </summary>
-    private static async Task NormaliserLibellesAsync(List<DocumentSection> sections, IDictionnaireQualiteRepository repo)
+    private static async Task NormaliserLibellesAsync(List<DocumentSection> sections, IDictionnaireQualiteRepository repo,
+        string? typeDocumentCode)
     {
         if (!sections.Any(s => s.TypeSectionId.HasValue)) return;
         var types = (await repo.GetAllTypeSectionsAsync() ?? new List<TypeSection>()).ToDictionary(t => t.Id);
@@ -63,7 +66,7 @@ public static class ReferencesLignesQualite
             string? periodicite = section.PeriodiciteId.HasValue && periodicites.TryGetValue(section.PeriodiciteId.Value, out var p)
                 ? LibellesSection.Periodicite(p.NbrPieces, p.Unite, p.NbrHeures)
                 : null;
-            section.LibelleSection = LibellesSection.Construire(type.Libelle, periodicite, section.LibelleSection);
+            section.LibelleSection = LibellesSection.Construire(LibellesSection.TitreType(type, typeDocumentCode), periodicite, section.LibelleSection);
         }
     }
 

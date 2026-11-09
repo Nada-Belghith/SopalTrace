@@ -33,7 +33,8 @@ const route = useRoute()
 const toast = useAppToast()
 
 /** Écrans ouverts depuis l'assistant : les quitter ne quitte pas la session. */
-const ROUTES_INTERNES = ['exec-verif-machines', 'exec-echantillonnage', 'exec-resultat-controle', 'exec-plan-assemblage', 'exec-tracabilite', 'operateur-vm-exec', 'operateur-vm-view']
+// Écrans ouverts depuis l'assistant (saisie ou consultation) : y aller ne met pas la production en pause.
+const ROUTES_INTERNES = ['exec-verif-machines', 'exec-echantillonnage', 'exec-resultat-controle', 'exec-plan-assemblage', 'exec-resultats-assemblage', 'exec-tracabilite', 'operateur-vm-exec', 'operateur-vm-view']
 const RAFRAICHISSEMENT_MS = 60_000
 
 // ───────────────────────────────── État ─────────────────────────────────
@@ -103,7 +104,8 @@ const autresPostesTenus = computed(() => (avancement.value?.postes ?? [])
 /** Paramètres d'URL communs aux écrans ouverts depuis l'assistant : poste et équipe de la tablette. */
 const queryPoste = (extra = {}) => ({ posteCode: selectedPoste.value, equipe: equipeSession.value || undefined, ...extra })
 const sessionOuverte = computed(() => ![PHASES_ASSEMBLAGE.CLOTURE, PHASES_ASSEMBLAGE.SANS_EQUIPE].includes(phase.value))
-const documentsDuPoste = computed(() => documents.value.filter(d => d.posteCode === selectedPoste.value))
+// Documents de l'OF : toutes équipes et tous postes confondus, consultables par n'importe quel opérateur.
+const documentsDuPoste = computed(() => documents.value)
 
 const {
   documentManquant, isSignaling, fermerSignalement, signalerDocumentManquant,
@@ -167,7 +169,7 @@ const chargerSession = async ({ silencieux = false } = {}) => {
   try {
     const [av, docs] = await Promise.all([
       execAssemblageService.getAvancement(execOfIdActif.value, selectedPoste.value, route.query.equipe || null),
-      execAssemblageService.getDocuments(execOfIdActif.value, equipeSession.value)
+      execAssemblageService.getDocumentsOf(execOfIdActif.value)
     ])
     avancement.value = av.data
     documents.value = docs.data
@@ -378,21 +380,22 @@ const ouvrirDocument = (doc) => {
       router.push({
         name: 'operateur-vm-exec',
         params: { id: doc.docId },
-        query: { statutId: doc.id, execControleOfId: execOfIdActif.value, posteCode: selectedPoste.value, equipe: equipeSession.value || undefined, assistant: '1', consultation: '1' }
+        query: { statutId: doc.id, execControleOfId: execOfIdActif.value, posteCode: doc.posteCode || selectedPoste.value, equipe: doc.equipe || undefined, assistant: '1', consultation: '1' }
       })
       break
     case TYPES_DOCUMENT.RESULTAT_CONTROLE_POSTE:
       setContexteOf()
-      router.push({ name: 'exec-resultat-controle', params: { execControleOfId: execOfIdActif.value }, query: { posteCode: doc.posteCode, statutId: doc.id, equipe: equipeSession.value || undefined } })
+      router.push({ name: 'exec-resultat-controle', params: { execControleOfId: execOfIdActif.value }, query: { posteCode: doc.posteCode, statutId: doc.id, equipe: doc.equipe || equipeSession.value || undefined } })
       break
     case TYPES_DOCUMENT.ECHANTILLONNAGE:
-      router.push({ name: 'exec-echantillonnage', params: { execControleOfId: execOfIdActif.value }, query: { posteCode: doc.posteCode, equipe: equipeSession.value || undefined } })
+      router.push({ name: 'exec-echantillonnage', params: { execControleOfId: execOfIdActif.value }, query: { posteCode: doc.posteCode, equipe: doc.equipe || equipeSession.value || undefined } })
       break
     case TYPES_DOCUMENT.PLAN_ASS:
-      ouvrirPlan(enFin.value ? MOMENTS_LOT.DERNIERE_PIECE : MOMENTS_LOT.PREMIERE_PIECE)
+      // Consultation des réponses de l'équipe, présentées comme la fiche PDF.
+      router.push({ name: 'exec-resultats-assemblage', params: { statutId: doc.id } })
       break
     case TYPES_DOCUMENT.REGISTRE_TRACA:
-      router.push({ name: 'exec-tracabilite', params: { execControleOfId: execOfIdActif.value }, query: { posteCode: doc.posteCode, equipe: equipeSession.value || undefined } })
+      router.push({ name: 'exec-tracabilite', params: { execControleOfId: execOfIdActif.value }, query: { posteCode: doc.posteCode, equipe: doc.equipe || equipeSession.value || undefined } })
       break
   }
 }

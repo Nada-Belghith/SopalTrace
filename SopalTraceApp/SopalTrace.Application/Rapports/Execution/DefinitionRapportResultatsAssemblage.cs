@@ -115,7 +115,7 @@ public sealed class DefinitionRapportResultatsAssemblage : IDefinitionRapportExe
     /// <summary>Sections de production ISO : leurs résultats vont dans le tableau horaire, pas dans une section de la fiche.</summary>
     private static readonly HashSet<string> SectionsDeProduction = new(StringComparer.OrdinalIgnoreCase)
     {
-        SectionTypes.Echantillonnage2859, SectionTypes.Echantillonnage3789, SectionTypes.Echantillonnage3951
+        SectionTypes.Echantillonnage2859, SectionTypes.Echantillonnage, SectionTypes.Echantillonnage3951
     };
 
     /// <summary>
@@ -162,6 +162,35 @@ public sealed class DefinitionRapportResultatsAssemblage : IDefinitionRapportExe
         var tranches = await _donnees.GetTranchesAsync(statut.ExecControleOfId, statut.SessionId);
         return new DonneesExecution(Construire(statut, sections, reponses, occurrences, tranches),
             TexteFichier.Nettoyer($"ResultatsAssemblage_{statut.PosteCode}_{statut.NumeroOf}_{statut.Equipe}_{statut.DateExecution:yyyyMMdd}"));
+    }
+
+    /// <summary>
+    /// Document du poste pour la journée, commun à toutes les équipes : réponses de lot, contrôles de production et
+    /// bilans horaires de chaque équipe réunis (le tableau horaire couvre ainsi les 24 heures).
+    /// </summary>
+    public async Task<DonneesRapport?> ChargerPosteDuJourAsync(Guid execControleDocumentStatutId)
+    {
+        var statut = await _donnees.GetStatutAsync(execControleDocumentStatutId);
+        if (statut == null || statut.TypeDocument != TypeExecution || string.IsNullOrEmpty(statut.PosteCode)) return null;
+        var documentId = await _donnees.GetDocumentAppliqueAsync(statut.Id);
+        if (documentId == null) return null;
+
+        var reponses = new List<ReponseLigneRapport>();
+        var occurrences = new List<OccurrenceRapport>();
+        var tranches = new List<TrancheRapport>();
+        var equipes = new List<string>();
+        foreach (var id in await _donnees.GetStatutsPlanAssDuJourAsync(statut.ExecControleOfId, statut.PosteCode, statut.DateExecution))
+        {
+            var s = id == statut.Id ? statut : await _donnees.GetStatutAsync(id);
+            if (s == null) continue;
+            if (!string.IsNullOrEmpty(s.Equipe) && !equipes.Contains(s.Equipe)) equipes.Add(s.Equipe);
+            reponses.AddRange(await _donnees.GetReponsesLignesAsync(s.Id));
+            occurrences.AddRange(await _donnees.GetOccurrencesAsync(s.ExecControleOfId, s.PosteCode!, s.SessionId));
+            tranches.AddRange(await _donnees.GetTranchesAsync(s.ExecControleOfId, s.SessionId));
+        }
+
+        var sections = await _donnees.GetSectionsPlanAsync(documentId.Value);
+        return Construire(statut with { Equipe = string.Join(", ", equipes) }, sections, reponses, occurrences, tranches);
     }
 
     /// <summary>Valeurs du document (sans accès aux données).</summary>

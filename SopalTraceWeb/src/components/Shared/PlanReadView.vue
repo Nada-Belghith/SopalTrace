@@ -122,6 +122,8 @@ const props = defineProps({
   typesControle:       { type: Array, default: () => [] },
   moyensControle:      { type: Array, default: () => [] },
   periodicites:        { type: Array, default: () => [] },
+  // Plan de produit fini : titres propres des types de section (TypeSection.LibelleProduitFini).
+  produitFini:         { type: Boolean, default: false },
 });
 
 // ─── Colonnes Dynamiques ───
@@ -170,7 +172,7 @@ function resolveCustomValue(ligne, colKey) {
 // ─── Résolution des libellés ───
 
 function buildSectionTitle(section) {
-  return titreSection(section, props.typesSection, props.periodicites);
+  return titreSection(section, props.typesSection, props.periodicites, { produitFini: props.produitFini });
 }
 
 function resolveLibelle(ligne) {

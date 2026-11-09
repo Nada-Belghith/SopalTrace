@@ -103,9 +103,6 @@ INSERT INTO dbo.NatureArticle (Code, Libelle) VALUES
 ('NOTICE', 'Notice / Séparation'),
 ('MATIERE', 'Matière Première');
 
--- Natures contrôlées avec un plan générique unique.
-UPDATE dbo.NatureArticle SET PlanGenerique = 1 WHERE Code = 'MATIERE';
-
 -- 3. LIAISON GAMMES
 INSERT INTO dbo.NatureArticle_Operation (NatureArticleCode, OperationCode, OrdreGamme) VALUES
 ('CORPS', 'USINAG', 3),
@@ -201,18 +198,20 @@ INSERT INTO dbo.Instrument (CodeInstrument, Designation) VALUES
 
 -- 11. TYPES DE SECTION
 -- TypeNormalise = identifiant unique + source de vérité pour DetecterTypeSection() et visibleSections.
--- Libelle = texte fixe affiché à l'opérateur.
--- Périodicité facultative pour tous les types : elle se choisit sur la section du document.
+-- Périodicité facultative pour tous les types : elle se choisit sur la section du document (ex. nombre d'échantillons).
 -- NQA : 0,65 pour les échantillonnages selon norme (valeur Sopal, fixe pour le moment).
-INSERT INTO dbo.TypeSection (TypeNormalise, Libelle) VALUES
-('REGLAGE',              'Contrôle aux réglages'),
-('REGLAGE_PROD',         'Contrôle au réglage et en cours de production'),
-('ECHANTILLONNAGE_3789', 'Contrôle par échantillonnage en cours de production'),
-('ECHANTILLONNAGE_2859', 'Contrôle par échantillonnage (ISO 2859-1, NQA 0,65)'),
-('ECHANTILLONNAGE_3951', 'Contrôle par échantillonnage par mesures (ISO 3951-1, NQA 0,65)'),
-('LOT_OF',               'Contrôle lot OF (1ère et dernière pièce)'),
-('LOT_POSTE',            'Contrôle par poste (1ère et dernière pièce)'),
-('TOUS_PIECES',          'Contrôle 100% des pièces');
+-- Libelle = titre de la section dans les plans (NULL : type non proposé dans les plans) ;
+-- LibelleProduitFini = son titre dans un plan de produit fini (NULL : type non proposé dans le produit fini).
+INSERT INTO dbo.TypeSection (TypeNormalise, Libelle, LibelleProduitFini) VALUES
+('REGLAGE',              'Caractéristiques à contrôler aux réglages', NULL),
+('REGLAGE_PROD',         'Caractéristiques à contrôler au réglage et en cours de production', NULL),
+('ECHANTILLONNAGE',      NULL, 'Contrôle Produit Fini par échantillonnage'),
+('ECHANTILLONNAGE_2859', 'Caractéristiques à contrôler par échantillonnage en cours de production (Selon FE0591 : Effectif de l’échantillon /poste (A/B) (p/h))',
+                         'Contrôle Produit Fini par échantillonnage (selon ISO 2859-1 : Tableau 2-A, avec un NQA de 0,65)'),
+('ECHANTILLONNAGE_3951', NULL, 'Contrôle Produit Fini par échantillonnage (selon ISO 3951-1 : Tableau 2, avec un NQA de 0,65)'),
+('LOT_OF',               'Caractéristiques à contrôler au niveau du lot (OF) (la première et la dernière pièce et 0,01% du lot)', NULL),
+('LOT_POSTE',            'Caractéristiques à contrôler au niveau du lot (OF) (la première et la dernière pièce pour chaque poste)', NULL),
+('TOUS_PIECES',          'Caractéristiques à contrôler (100% des pièces/h)', NULL);
 
 -- 12. NQA & PÉRIODICITÉS
 INSERT INTO dbo.NQA (ValeurNQA) VALUES (0.01),(0.015),(0.025),(0.04),(0.065),(0.1),(0.15),(0.25),(0.4),(0.65),(1.0),(1.5),(2.5),(4.0),(6.5),(10.0);

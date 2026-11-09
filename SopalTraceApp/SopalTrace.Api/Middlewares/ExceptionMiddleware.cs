@@ -56,6 +56,7 @@ public class ExceptionMiddleware
         RessourceIntrouvableException => (int)HttpStatusCode.NotFound,
         ConflitConcurrenceException or EtatExecutionInvalideException or ScanEnDoubleException => (int)HttpStatusCode.Conflict,
         ServiceConversionIndisponibleException => (int)HttpStatusCode.ServiceUnavailable,
+        ReceptionNonControleeException => (int)HttpStatusCode.PreconditionRequired,
         DomainException => (int)HttpStatusCode.BadRequest,
         _ => (int)HttpStatusCode.InternalServerError
     };

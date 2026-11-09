@@ -11,7 +11,7 @@
 
           <select v-model="localSection.typeSectionId" @change="verifierVariables" :disabled="isReadOnly" class="w-48 bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-blue-500 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed">
             <option value="" disabled>--{{ defaultTitle }}--</option>
-            <option v-for="ts in (typesSection || [])" :key="ts.id || ts.Id" :value="ts.id || ts.Id">{{ ts.libelle || ts.Libelle }}</option>
+            <option v-for="ts in typesProposes" :key="ts.id || ts.Id" :value="ts.id || ts.Id">{{ titreType(ts, { produitFini }) }}</option>
           </select>
 
           <input v-if="!localSection.typeSectionId" v-model="localSection.nom"
@@ -93,7 +93,7 @@
 
 <script setup>
 import { ref, watch, computed, onMounted } from 'vue';
-import { findTypeSection, normalizeTypeSectionId, titreSection } from '@/utils/sectionTitleUtils';
+import { eqId, findTypeSection, normalizeTypeSectionId, titreSection, titreType, typeProposeDans } from '@/utils/sectionTitleUtils';
 
 function stableStringify(obj) {
   if (obj === undefined) return undefined;
@@ -113,7 +113,9 @@ const props = defineProps({
   hideRemove: { type: Boolean, default: false },
   isReadOnly: { type: Boolean, default: false },
   typesSection: { type: Array, default: () => [] },
-  periodicites: { type: Array, default: () => [] }
+  periodicites: { type: Array, default: () => [] },
+  /** Plan de produit fini : titres propres des types de section (TypeSection.LibelleProduitFini). */
+  produitFini: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['add-ligne', 'remove', 'update:section']);
@@ -221,7 +223,11 @@ const frequenceCalculee = computed(() => {
 });
 
 // Règle unique du titre (utils/sectionTitleUtils.js → titreSection, identique à l'enregistrement côté serveur).
-const libelleSectionComplet = computed(() => titreSection(localSection.value, props.typesSection, props.periodicites));
+// Types proposés pour ce document (le type déjà choisi reste affiché, même s'il n'est plus proposé).
+const typesProposes = computed(() => (props.typesSection || []).filter(ts =>
+  typeProposeDans(ts, { produitFini: props.produitFini }) || eqId(ts.id || ts.Id, localSection.value.typeSectionId)));
+const libelleSectionComplet = computed(() =>
+  titreSection(localSection.value, props.typesSection, props.periodicites, { produitFini: props.produitFini }));
 
 const apercu = computed(() => libelleSectionComplet.value);
 

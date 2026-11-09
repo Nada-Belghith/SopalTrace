@@ -41,9 +41,17 @@ namespace SopalTrace.Infrastructure.Repositories.Execution
             return await _context.MagPreparationOfs
                 .Include(p => p.MagPreparationOfLots)
                 .ThenInclude(l => l.CodeArticleNavigation)
+                .ThenInclude(a => a.NatureArticleCodeNavigation)
                 .Where(p => p.NumeroOf == numeroOf && p.Statut != StatutsPreparationMagasin.Annule)
                 .ToListAsync();
         }
+
+        public async Task<List<MfgmatBesoinOf>> GetBesoinsAsync(string numeroOf) =>
+            await _context.MfgmatBesoinOfs
+                .AsNoTracking()
+                .Include(b => b.CodeArticleNavigation).ThenInclude(a => a.NatureArticleCodeNavigation)
+                .Where(b => b.NumeroOf == numeroOf)
+                .ToListAsync();
 
         public async Task<ExecRegistreTracabilite?> GetLigneAsync(Guid ligneId)
         {

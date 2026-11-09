@@ -266,11 +266,15 @@ public partial class ExcelImportService : IExcelImportService
         var normalizedSearch = NormalizeForSearch(natureSearch);
         var normalizedFull = NormalizeForSearch(naturePart);
 
-        var typeSec = allTypeSections.FirstOrDefault(t => NormalizeForSearch(t.Libelle) == normalizedSearch);
+        // Titres d'un type : dans les plans et dans les plans de produit fini (l'un des deux peut être vide).
+        static IEnumerable<string> Titres(TypeSection t) =>
+            new[] { t.Libelle, t.LibelleProduitFini }.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => NormalizeForSearch(l!));
+
+        var typeSec = allTypeSections.FirstOrDefault(t => Titres(t).Contains(normalizedSearch));
         if (typeSec == null)
-            typeSec = allTypeSections.FirstOrDefault(t => NormalizeForSearch(t.Libelle) == normalizedFull);
+            typeSec = allTypeSections.FirstOrDefault(t => Titres(t).Contains(normalizedFull));
         if (typeSec == null)
-            typeSec = allTypeSections.FirstOrDefault(t => normalizedSearch.Contains(NormalizeForSearch(t.Libelle)));
+            typeSec = allTypeSections.FirstOrDefault(t => Titres(t).Any(normalizedSearch.Contains));
 
         string finalNatureLib = natureSearch;
         if (typeSec != null) section.TypeSectionId = typeSec.Id;
@@ -282,7 +286,7 @@ public partial class ExcelImportService : IExcelImportService
         
         // Nettoyer le Nom (pour l'UI) en ne gardant que la partie nature, et si c'est identique au type de section, on le vide pour éviter la redondance
         section.Nom = naturePart;
-        if (typeSec != null && NormalizeForSearch(section.Nom).Contains(NormalizeForSearch(typeSec.Libelle)))
+        if (typeSec != null && Titres(typeSec).Any(NormalizeForSearch(section.Nom).Contains))
         {
             section.Nom = ""; // L'UI utilisera le typeSec.Libelle
         }

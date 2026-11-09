@@ -11,6 +11,8 @@ namespace SopalTrace.Application.Interfaces.Execution
         /// <summary>Lignes du registre d'un poste de l'OF (chaque poste a son registre) ; tous les postes si aucun n'est donné.</summary>
         Task<List<ExecRegistreTracabilite>> GetHistoriqueAsync(Guid execControleOfId, string? posteCode);
         Task<List<MagPreparationOf>> GetPreparationsMagasinAsync(string numeroOf);
+        /// <summary>Besoins de l'OF (nomenclature × quantité) avec leurs articles et natures.</summary>
+        Task<List<MfgmatBesoinOf>> GetBesoinsAsync(string numeroOf);
         Task<ExecRegistreTracabilite?> GetLigneAsync(Guid ligneId);
         void AddLigne(ExecRegistreTracabilite ligne);
         /// <summary>Confirmations des équipes (statuts du registre par session).</summary>

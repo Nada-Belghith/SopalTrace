@@ -34,7 +34,10 @@ sql("""INSERT INTO MFGHEAD_OrdreFabrication (NumeroOF, CodeArticle, QuantitePrev
        INSERT INTO MFGMAT_BesoinOF (NumeroOF, CodeArticle, QuantiteRequise, QuantiteSortie)
        VALUES ('OF26MAG01','M1180RP',100,0), ('OF26MAG01','ECROU-001',100,0), ('OF26MAG01','2903201-1',100,0), ('OF26MAG02','M1180RP',50,0);
        INSERT INTO Exec_ControleOF (Id, NumeroOF, OperationCode, TypeOf, Statut, DateDebut, DateFin)
-       VALUES (NEWID(),'OF26MAG03','ASS','ASS','CLOTURE',SYSDATETIME(),SYSDATETIME());""")
+       VALUES (NEWID(),'OF26MAG03','ASS','ASS','CLOTURE',SYSDATETIME(),SYSDATETIME());
+       INSERT INTO Reception (NumeroReception, CodeArticle, StatutControle)
+       VALUES ('L-001','M1180RP','A'), ('L-002','M1180RP','A'), ('L-003','M1180RP','AD'), ('LOT-C9','ECROU-001','A'),
+              ('L-REF','M1180RP','R'), ('L-QQQ','M1180RP','Q');""")
 
 def ofs_operateur():
     st, r = call(OP, 'GET', '/Operateur/ofs/operations')
@@ -52,34 +55,42 @@ check('magasinier lu dans le jeton', sql(f"SELECT MatriculeMagasinier FROM Mag_P
 st, r = call(MAG, 'POST', '/magasinier/preparations', {'numeroOf': 'OF26MAG01'})
 check('rescanner l\'OF reprend la même préparation', st == 200 and r['id'] == prep, (st, r))
 
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'lot:L-001/cd:M1180RP/Rpt:QC-77/qty:60'})
-check('scan d\'un lot : enregistré aussitôt (60 / 100 : pas encore servi)', st == 200 and r['preparation']['composantsServis'] == 0 and r['lot']['quantite'] == 60, (st, r))
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'lot:L-001/cd:M1180RP/Rpt:QC-77'})
+check('scan d\'un lot : enregistré aussitôt, composant servi (pas de quantité)', st == 200 and r['preparation']['composantsServis'] == 1 and 'quantite' not in r['lot'], (st, r))
 check('lot, rapport QC et contenu brut en base', sql(
-    f"SELECT NumeroLotScanne+'|'+QualityControlReport+'|'+ScannedContent FROM Mag_PreparationOF_Lot WHERE PreparationOFId='{prep}'") == 'L-001|QC-77|lot:L-001/cd:M1180RP/Rpt:QC-77/qty:60')
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-001'})
-check('même lot rescanné : 409 (ignoré)', st == 409, (st, r))
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'VIS-9;L-5'})
+    f"SELECT NumeroLotScanne+'|'+QualityControlReport+'|'+ScannedContent FROM Mag_PreparationOF_Lot WHERE PreparationOFId='{prep}'") == 'L-001|QC-77|lot:L-001/cd:M1180RP/Rpt:QC-77')
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-001;QC1'})
+check('même lot rescanné (autre paquet) : 409, déjà enregistré', st == 409 and 'inutile' in msg(r), (st, r))
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'VIS-9;L-5;QC1'})
 check('article hors nomenclature : 400', st == 400 and 'nomenclature' in msg(r), (st, r))
+# Contrôle des réceptions Sage (le lot d'un composant acheté est son n° de réception).
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-INCONNU;QC1'})
+check('lot sans réception Sage : 400', st == 400 and 'aucune réception' in msg(r), (st, r))
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-REF;QC1'})
+check('réception refusée (R) : 400', st == 400 and 'refusée' in msg(r), (st, r))
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-QQQ;QC1'})
+check('réception pas encore contrôlée (Q) : 428, confirmation demandée', st == 428, (st, r))
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-QQQ;QC1', 'confirmerNonControle': True})
+check('Q confirmé par le magasinier : accepté et tracé', st == 200 and r['lot']['statutReception'] == 'Q', (st, r))
+call(MAG, 'DELETE', f"/magasinier/preparations/{prep}/scans/{r['lot']['id']}") if st == 200 else None
 st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'éçàà'})
 check('douchette en QWERTY détectée : 400 explicite', st == 400 and 'QWERTY' in msg(r), (st, r))
 st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'n\'importe quoi'})
 check('format inconnu : 400 avec les formats attendus', st == 400 and 'Formats attendus' in msg(r), (st, r))
 
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/terminer', {'motif': None})
-check('terminer avec un composant manquant sans motif : 400', st == 400 and 'ECROU-001' in msg(r) and 'M1180RP (60 / 100)' in msg(r), (st, r))
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': '2903201-1;LOT-SF1'})
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': '2903201-1;LOT-SF1;QC1'})
 check('corps semi-fini scanné : refusé (400)', st == 400 and 'nomenclature' in msg(r), (st, r))
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'cd:M1180RP/lot:L-003/qty:40'})
-check('quantité requise atteinte (60 + 40) : composant servi', st == 200 and r['preparation']['composantsServis'] == 1, (st, r))
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': ']Q1ECROU-001;LOT-C9\r\n'})
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'cd:M1180RP/lot:L-003/rpt:QC1'})
+check('deuxième lot du même article : ajouté, toujours 1 composant servi', st == 200 and r['preparation']['composantsServis'] == 1, (st, r))
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': ']Q1ECROU-001;LOT-C9;QC1\r\n'})
 check('préfixe de symbologie et fin de ligne nettoyés', st == 200 and r['codeArticle'] == 'ECROU-001', (st, r))
 lot = r['lot']['id'] if st == 200 else None
 st, r = call(MAG, 'DELETE', f'/magasinier/preparations/{prep}/scans/{lot}')
 check('retirer un scan', st == 200 and r['composantsServis'] == 1, (st, r))
-call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'cd:ECROU-001/lot:LOT-C9/qty:100'})
+call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'cd:ECROU-001/lot:LOT-C9/rpt:QC1'})
 st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/terminer', {'motif': None})
 check('préparation complète terminée', st == 200 and r['statut'] == 'TERMINE' and r['motifIncomplet'] is None, (st, r))
-st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-002'})
+st, r = call(MAG, 'POST', f'/magasinier/preparations/{prep}/scans', {'contenu': 'M1180RP;L-002;QC1'})
 check('préparation terminée : plus de scan (409)', st == 409, (st, r))
 check('OF préparé : disponible pour les opérateurs', 'OF26MAG01' in ofs_operateur())
 

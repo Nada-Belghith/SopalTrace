@@ -137,6 +137,8 @@ public interface IDonneesExecutionRepository
     Task<List<OccurrenceRapport>> GetOccurrencesAsync(Guid execControleOfId, string posteCode, Guid? sessionId);
     /// <summary>Bilans des tranches horaires de l'équipe (session) sur l'OF.</summary>
     Task<List<TrancheRapport>> GetTranchesAsync(Guid execControleOfId, Guid? sessionId);
+    /// <summary>Documents de plan d'assemblage du poste pour ce jour (une équipe chacun), dans l'ordre des équipes.</summary>
+    Task<List<Guid>> GetStatutsPlanAssDuJourAsync(Guid execControleOfId, string posteCode, DateTime? jour);
     /// <summary>
     /// Document de registre qui porte le PDF du registre d'un poste : le premier (les suivants, confirmations des autres
     /// équipes, désignent le même registre).

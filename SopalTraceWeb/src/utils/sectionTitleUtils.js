@@ -32,19 +32,31 @@ export function buildSectionTitleFromType(typeSection, defaultTitle = DEFAULT_SE
 }
 
 /**
+ * Titre d'un type de section (référentiel TypeSection), comme LibellesSection.TitreType côté serveur :
+ * libelle dans les plans, libelleProduitFini dans un plan de produit fini. Vide = type non proposé dans ce document.
+ */
+export function titreType(type, { produitFini = false } = {}) {
+  if (!type) return '';
+  return ((produitFini ? type.libelleProduitFini : (type.libelle || type.Libelle)) || '').trim();
+}
+
+/** Type proposé dans ce document : seulement s'il y a un titre. */
+export function typeProposeDans(type, options = {}) {
+  return !!titreType(type, options);
+}
+
+/**
  * Règle unique du titre d'une section (identique au serveur, LibellesSection.Construire) :
- * - section typée : « Caractéristiques à contrôler » + libellé du type (repris tel quel, parenthèses comprises)
- *   + « (périodicité) » si une périodicité est choisie ;
+ * - section typée : titre du type (voir titreType) + « (périodicité) » si une périodicité est choisie ;
  * - section sans type : le titre libre (+ la périodicité si elle n'y figure pas déjà).
  */
-export function titreSection(section, typesSection = [], periodicites = []) {
-  const type = findTypeSection(typesSection, section?.typeSectionId);
-  const libelleType = (type?.libelle || type?.Libelle || '').trim();
+export function titreSection(section, typesSection = [], periodicites = [], options = {}) {
+  const libelleType = titreType(findTypeSection(typesSection, section?.typeSectionId), options);
   const periodicite = libellePeriodiciteDeSection(section, periodicites)
     || periodiciteEnregistree(section, libelleType);
 
   if (libelleType) {
-    return `${DEFAULT_SECTION_TITLE} ${libelleType}${periodicite ? ` (${periodicite})` : ''}`;
+    return `${libelleType}${periodicite ? ` (${periodicite})` : ''}`;
   }
 
   const libre = (section?.nom || section?.libelleSection || '').trim();
@@ -69,19 +81,19 @@ function libellePeriodiciteDeSection(section, periodicites = []) {
 
 /**
  * Périodicité absente du référentiel chargé (liste pas encore reçue, périodicité désactivée) : on reprend celle
- * du libellé enregistré par le serveur, « Caractéristiques à contrôler <type> (<périodicité>) ».
+ * du libellé enregistré par le serveur, « <titre du type> (<périodicité>) ».
  */
 function periodiciteEnregistree(section, libelleType) {
   if (!section?.periodiciteId || !libelleType) return '';
   const enregistre = (section.libelleSection || '').trim();
-  const debut = `${DEFAULT_SECTION_TITLE} ${libelleType} (`;
+  const debut = `${libelleType} (`;
   if (!enregistre.startsWith(debut) || !enregistre.endsWith(')')) return '';
   return enregistre.slice(debut.length, -1).trim();
 }
 
 /** Titre affiché d'une section (même règle que l'enregistrement). */
-export function resolveSectionDisplayTitle(section, typesSection = [], periodicites = []) {
-  return titreSection(section, typesSection, periodicites);
+export function resolveSectionDisplayTitle(section, typesSection = [], periodicites = [], options = {}) {
+  return titreSection(section, typesSection, periodicites, options);
 }
 
 export function extractNomFromLibelle(libelleSection, typeSectionId, typesSection = [], defaultTitle = DEFAULT_SECTION_TITLE) {

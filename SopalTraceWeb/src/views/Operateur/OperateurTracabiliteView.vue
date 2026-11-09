@@ -4,12 +4,13 @@
  * par le magasinier). Seule l'équipe en production saisit ; elle confirme ses lots avant sa fin de poste. Une
  * ligne erronée est annulée avec son motif (elle reste dans l'historique). Les règles sont celles du serveur.
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import apiClient from '@/services/apiClient'
 import Select from 'primevue/select'
 import AutoComplete from 'primevue/autocomplete'
 import { useAppToast } from '@/composables/useAppToast'
+import { confirmer as demanderConfirmation } from '@/composables/useConfirmation'
 import { useOperateurStore } from '@/stores/execution/operateurStore'
 import EnTetePage from '@/components/Shared/EnTetePage.vue'
 
@@ -35,6 +36,13 @@ const composants = computed(() => registre.value?.composantsDisponibles || [])
 const lignes = computed(() => registre.value?.lignesHistorique || [])
 const peutSaisir = computed(() => !!registre.value?.peutSaisir)
 const derniereActive = computed(() => [...lignes.value].reverse().find(l => !l.annulee) || null)
+
+// Composants de la nomenclature pas encore scannés : l'opérateur peut en demander le scan (rien n'est bloqué).
+const INTERVALLE_SUIVI_MS = 30000
+const nonScannes = computed(() => registre.value?.articlesNonScannes || [])
+const demandesEnAttente = computed(() => nonScannes.value.filter(a => a.demande))
+const aDemander = ref([])
+let minuterieSuivi = null
 
 const formatDate = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : ''
 const lotDe = (ligne, codeArticle, designation) =>
@@ -129,10 +137,50 @@ const annuler = async (ligne) => {
   }
 }
 
-const confirmer = async () => {
+const demanderScan = async () => {
+  if (!aDemander.value.length) return
   envoi.value = true
   try {
-    await apiClient.post(`/Operateur/tracabilite/${execControleOfId}/confirmer`, null, { params: { posteCode } })
+    const res = await apiClient.post(`/Operateur/tracabilite/${execControleOfId}/demandes-scan`, { posteCode, codesArticles: aDemander.value })
+    registre.value.articlesNonScannes = res.data?.data || []
+    aDemander.value = []
+    toast.success('Demande envoyée au magasinier.')
+  } catch (err) {
+    toast.error(err.message || 'Impossible d\'envoyer la demande au magasin.')
+  } finally {
+    envoi.value = false
+  }
+}
+
+/** Demandes en attente : le registre se met à jour quand le magasinier scanne (nouvelles colonnes, lignes complétées). */
+const suivreDemandes = async () => {
+  if (!demandesEnAttente.value.length || envoi.value) return
+  try {
+    const res = await apiClient.get(`/Operateur/tracabilite/${execControleOfId}`, { params: { posteCode } })
+    const frais = res.data?.data
+    if (frais && (frais.composantsDisponibles?.length !== composants.value.length || frais.articlesNonScannes?.filter(a => a.demande).length !== demandesEnAttente.value.length)) {
+      registre.value = frais
+      preparerNouvelle()
+    }
+  } catch { /* suivi non bloquant : réessayé au prochain passage */ }
+}
+
+const confirmer = async () => {
+  let forcer = false
+  if (demandesEnAttente.value.length) {
+    const { confirme } = await demanderConfirmation({
+      titre: 'Articles demandés pas encore scannés',
+      message: 'Le magasinier n\'a pas encore scanné ces articles. Vous pouvez attendre leur scan ou valider le registre quand même.',
+      details: demandesEnAttente.value.map(a => `${a.codeArticle} — ${a.designation}`),
+      libelleConfirmer: 'Valider quand même',
+      libelleAnnuler: 'Attendre'
+    })
+    if (!confirme) return
+    forcer = true
+  }
+  envoi.value = true
+  try {
+    await apiClient.post(`/Operateur/tracabilite/${execControleOfId}/confirmer`, null, { params: { posteCode, forcer } })
     toast.success(`Lots de l'équipe ${registre.value.equipeSaisie} confirmés.`)
     await charger()
   } catch (err) {
@@ -147,7 +195,11 @@ const retour = () => router.push({ name: 'operateur-of-fini', query: { execContr
 const classeValidite = (type) => validite.value[type] === true ? 'border-emerald-500 ring-1 ring-emerald-500'
   : validite.value[type] === false ? 'border-red-500 ring-1 ring-red-500' : 'border-slate-300'
 
-onMounted(charger)
+onMounted(() => {
+  charger()
+  minuterieSuivi = setInterval(suivreDemandes, INTERVALLE_SUIVI_MS)
+})
+onUnmounted(() => clearInterval(minuterieSuivi))
 </script>
 
 <template>
@@ -179,6 +231,29 @@ onMounted(charger)
         <i class="pi pi-info-circle mr-1"></i>Aucun composant scanné par le magasinier pour cet OF : seuls le corps et le volant sont à renseigner.
       </p>
 
+      <!-- Composants de la nomenclature pas encore scannés : demande au magasinier (facultative), plus après validation -->
+      <section v-if="nonScannes.length && !registre.equipeAConfirme" class="bg-white rounded-2xl border border-amber-200 shadow-sm p-4 space-y-3">
+        <p class="m-0 text-sm font-bold text-amber-800">
+          <i class="pi pi-exclamation-triangle mr-1"></i>Composants de la nomenclature pas encore scannés par le magasin
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <label v-for="a in nonScannes" :key="a.codeArticle"
+                 class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm"
+                 :class="a.demande ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-slate-50 border-slate-200 text-slate-700 cursor-pointer'">
+            <input v-if="!a.demande && peutSaisir" type="checkbox" :value="a.codeArticle" v-model="aDemander" class="w-4 h-4" />
+            <span><strong>{{ a.codeArticle }}</strong> · {{ a.designation }}</span>
+            <span v-if="a.demande" class="text-xs font-semibold"><i class="pi pi-clock mr-1"></i>demandé {{ formatDate(a.dateDemande) }}</span>
+          </label>
+        </div>
+        <div v-if="peutSaisir" class="flex flex-wrap items-center gap-3">
+          <button type="button" @click="demanderScan" :disabled="envoi || !aDemander.length"
+                  class="min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold border-0 cursor-pointer disabled:opacity-50">
+            <i class="pi pi-send mr-1"></i>Demander au magasinier de les scanner
+          </button>
+          <span class="text-xs text-slate-500">Facultatif : cochez seulement les articles que vous voulez. Le magasinier est prévenu dans l'application et par e-mail.</span>
+        </div>
+      </section>
+
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
           <table class="min-w-max w-full text-sm border-collapse">
@@ -205,14 +280,15 @@ onMounted(charger)
                 <td v-for="c in composants" :key="c.codeArticle" class="px-3" :class="l.annulee ? 'line-through' : ''">{{ lotDe(l, c.codeArticle, c.designationComposant) }}</td>
                 <td class="px-3 text-center">
                   <span v-if="l.annulee" class="text-[11px] italic" :title="l.motifAnnulation">Annulée : {{ l.motifAnnulation }}</span>
+                  <span v-else-if="l.validee || registre.equipeAConfirme" class="text-[11px] text-slate-400" title="Registre validé : la ligne ne peut plus être annulée"><i class="pi pi-lock"></i></span>
                   <button v-else-if="peutSaisir" type="button" @click="annuler(l)"
                           class="min-h-[36px] px-3 rounded-lg text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border-0 cursor-pointer">Annuler</button>
                 </td>
               </tr>
               <tr v-if="!lignes.length"><td :colspan="6 + composants.length" class="px-4 py-6 text-center text-slate-400">Aucune ligne pour le moment.</td></tr>
 
-              <!-- Nouvelle ligne -->
-              <tr v-if="peutSaisir" class="bg-blue-50/40 border-t-2 border-blue-100">
+              <!-- Nouvelle ligne : plus possible une fois le registre validé par l'équipe -->
+              <tr v-if="peutSaisir && !registre.equipeAConfirme" class="bg-blue-50/40 border-t-2 border-blue-100">
                 <td class="px-4 py-3 text-xs font-bold uppercase text-slate-500">Nouvelle ligne</td>
                 <td class="px-3 text-center text-xs text-slate-400">auto</td>
                 <td class="px-3 text-xs text-slate-500">{{ registre.equipeSaisie }} · {{ posteCode }}</td>
@@ -241,7 +317,10 @@ onMounted(charger)
             </tbody>
           </table>
         </div>
-        <p v-if="peutSaisir && manquant" class="m-0 px-4 py-2 text-xs text-amber-700 bg-amber-50 border-t border-amber-100">{{ manquant }}</p>
+        <p v-if="peutSaisir && registre.equipeAConfirme" class="m-0 px-4 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border-t border-emerald-100">
+          <i class="pi pi-lock mr-1"></i>Registre validé par l'équipe {{ registre.equipeSaisie }} : aucune ligne ne peut plus être ajoutée.
+        </p>
+        <p v-else-if="peutSaisir && manquant" class="m-0 px-4 py-2 text-xs text-amber-700 bg-amber-50 border-t border-amber-100">{{ manquant }}</p>
       </section>
 
       <div v-if="peutSaisir" class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-4 md:px-6 py-3 flex flex-wrap items-center justify-end gap-3">
