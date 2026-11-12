@@ -149,7 +149,7 @@
                   :category="d.typeLibelle"
                   :icon="icone(d)"
                   :status="etatCarte(d)"
-                  @click="selection = d"
+                  @click="ouvrirDocument(d)"
                 />
                 <DocumentCard v-for="c in operation.externes" :key="c.typeCode" :title="titreCarte(c)" :subtitle="sousTitreCarte(c)"
                               :category="c.typeLibelle" :icon="ICONES_EXTERNES[c.typeCode]" :status="etatExterne(c)" @click="ouvrirExterne(c, resultat.numeroOf)" />
@@ -227,22 +227,13 @@
         <!-- Plan qualité : son PDF (s'il en a un) et la fiche que remplissent les opérateurs -->
         <PdfDocumentQualite v-if="selection.categorie === 'QUALITE'" :document-id="selection.documentEnteteId" />
         <template v-else>
-          <!-- Aperçu à l'écran, comme les opérateurs : suit les réponses même pendant l'OF -->
-          <button v-if="selection.typeCode === 'PLAN_ASS' && selection.execControleDocumentStatutId" type="button"
-                  @click="router.push({ name: 'qualite-resultats-assemblage', params: { statutId: selection.execControleDocumentStatutId } })"
-                  class="self-start inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold border-0 cursor-pointer">
-            <i class="pi pi-eye"></i> Aperçu à l'écran (toutes les équipes du jour)
-          </button>
-          <button v-if="selection.typeCode === 'REGISTRE_TRACA' && selection.execControleDocumentStatutId" type="button"
-                  @click="router.push({ name: 'qualite-registre', params: { statutId: selection.execControleDocumentStatutId } })"
-                  class="self-start inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold border-0 cursor-pointer">
-            <i class="pi pi-eye"></i> Aperçu à l'écran (toutes les équipes)
-          </button>
           <p v-if="selection.modele" class="m-0 text-xs text-slate-500">
             <i class="pi pi-file-excel text-emerald-600 mr-1"></i>Modèle {{ selection.modele.codeModele }} V{{ selection.modele.numeroVersion }} · {{ selection.modele.explication }}
           </p>
           <template v-else>
             <p class="m-0 text-xs text-amber-700">
+              <i class="pi pi-print mr-1"></i><strong>Impression impossible : modèle manquant.</strong>
+              <template v-if="selection.categorie === 'EXECUTION'"> Le document existe (réponses des opérateurs consultables à l'écran), seul le modèle d'impression manque.</template>
               {{ selection.messageModeleManquant || (selection.contratDisponible ? 'Aucun modèle publié pour ce type de document.' : "L'Excel de ce document n'a pas encore été fourni.") }}
             </p>
             <LienRattacherModele v-if="selection.contratDisponible" :source="selection" />
@@ -322,7 +313,9 @@ const formaterDate = (d) => d ? new Date(d).toLocaleString('fr-FR', { dateStyle:
 const date = (d) => d ? new Date(d).toLocaleDateString('fr-FR') : ''
 const sousTitre = (d) => d.etat === 'MANQUANT' && d.raisonManquant
   ? d.raisonManquant
-  : [d.formulaire, d.poste && `Poste ${d.poste}`, d.machine && `Machine ${d.machine}`, formaterDate(d.date)].filter(Boolean).join(' · ')
+  : [d.categorie === 'EXECUTION' && (STATUTS[d.statut] ?? d.statut), d.poste && `Poste ${d.poste}`,
+     ['PLAN_ASS', 'REGISTRE_TRACA'].includes(d.typeCode) ? 'Toutes les équipes' : null,
+     d.machine && `Machine ${d.machine}`, formaterDate(d.date)].filter(Boolean).join(' · ')
 const icone = (d) => d.categorie === 'QUALITE' ? 'pi pi-sitemap' : d.typeCode === 'REGISTRE_TRACA' ? 'pi pi-list' : 'pi pi-check-square'
 
 // Documents externes : nom du fichier déposé (ou attendu), raison quand il manque.
@@ -398,6 +391,8 @@ const groupes = computed(() => {
 })
 const toutesLesOperations = computed(() => groupes.value.flatMap(g => g.operations))
 // État donné par le serveur : disponible (son PDF peut être produit, ou consultable) ou manquant, avec la raison.
+// Fiche remplie par les opérateurs : jamais manquante ; sans modèle d'impression, seul le modèle manque.
+// Le modèle d'impression n'apparaît jamais sur la carte : il n'est signalé qu'au moment d'imprimer.
 const etatCarte = (d) => d.etat === 'MANQUANT' ? 'manquant' : 'disponible'
 
 const toutesLesCartes = computed(() => [
@@ -425,6 +420,19 @@ const relancer = async () => {
   } finally {
     relance.envoi = false
   }
+}
+
+// Document rempli par les opérateurs : ouvert avec le même écran qu'eux (impression par le modèle rattaché).
+const ECRANS_OPERATEUR = ['PLAN_ASS', 'REGISTRE_TRACA', 'VERIF_MACHINE', 'ECHANTILLONNAGE', 'RESULTAT_CONTROLE_POSTE']
+const ouvrirDocument = (d) => {
+  if (d.categorie !== 'EXECUTION' || !d.execControleDocumentStatutId || !ECRANS_OPERATEUR.includes(d.typeCode)) {
+    selection.value = d
+    return
+  }
+  const query = { nom: d.nom }
+  if (d.typeCode === 'VERIF_MACHINE')
+    Object.assign(query, { statutId: d.execControleDocumentStatutId, planId: d.documentAppliqueId, assistant: '1', consultation: '1' })
+  router.push({ name: 'qualite-document', params: { type: d.typeCode, statutId: d.execControleDocumentStatutId }, query })
 }
 
 const ouvrirExterne = async (c, numeroOf) => {

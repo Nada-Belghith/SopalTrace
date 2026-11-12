@@ -135,17 +135,24 @@ public class GenerationDocumentService : IGenerationDocumentService
             else Etat(dto);
             resultat.Add(dto);
         }
-        resultat.AddRange(fiches.Select(f => Etat(VersDto(f, contexte))));
+        // Fiche que les opérateurs ont commencé à remplir : le document existe (jamais manquant), même sans modèle
+        // d'impression ; le modèle absent est signalé à part (Modele null, MessageModeleManquant) et bloque seulement l'impression.
+        resultat.AddRange(fiches.Select(f =>
+        {
+            var dto = VersDto(f, contexte);
+            dto.Etat = EtatsTracabilite.Disponible;
+            return dto;
+        }));
         return resultat;
     }
 
-    /// <summary>Disponible : son PDF peut être produit (modèle en place) ; sinon manquant, avec la raison.</summary>
+    /// <summary>
+    /// Document présent dans l'OF : disponible. Un modèle d'impression absent n'en fait pas un document manquant ; il
+    /// est signalé à l'impression (Modele null, MessageModeleManquant).
+    /// </summary>
     private static SourceDocumentDto Etat(SourceDocumentDto dto)
     {
-        dto.Etat = dto.Modele != null ? EtatsTracabilite.Disponible : EtatsTracabilite.Manquant;
-        if (dto.Modele == null)
-            dto.RaisonManquant = dto.MessageModeleManquant
-                ?? (dto.ContratDisponible ? "Aucun modèle Excel publié pour ce type de document." : "L'Excel de ce type de document n'a pas encore été fourni.");
+        dto.Etat = EtatsTracabilite.Disponible;
         return dto;
     }
 
@@ -330,6 +337,7 @@ public class GenerationDocumentService : IGenerationDocumentService
     private SourceDocumentDto VersDto(SourceDocumentExecution execution, Contexte contexte) => AvecModele(new SourceDocumentDto
     {
         ExecControleDocumentStatutId = execution.Id,
+        DocumentAppliqueId = execution.DocumentQualiteId,
         Categorie = "EXECUTION",
         TypeCode = execution.TypeExecution,
         TypeLibelle = execution.TypeLibelle,

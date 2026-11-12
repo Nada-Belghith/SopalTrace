@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import execAssemblageService from '@/services/execAssemblageService'
+import apiClient from '@/services/apiClient'
 import { useAppToast } from '@/composables/useAppToast'
 import Button from 'primevue/button'
 import EnTetePage from '@/components/Shared/EnTetePage.vue'
@@ -22,7 +23,8 @@ const operateurStore = useOperateurStore()
 // Risques normaux et risques étalon en deux tableaux : configuration de la machine (table Machine)
 const tablesEtalonSeparees = computed(() => !!store.getMachineConfig(store.entete?.machineCode || docHeader.value?.machineCode).tablesEtalonSeparees)
 
-const planId = route.params.id
+// Consultation qualité : le plan appliqué est passé dans l'adresse (?planId=).
+const planId = route.params.id || route.query.planId
 const currentStatutId = ref(route.query.statutId)
 
 /**
@@ -30,6 +32,8 @@ const currentStatutId = ref(route.query.statutId)
  * fin de poste), pas de galerie, et une validation qui enregistre puis marque le moment comme fait.
  */
 const modeAssistant = route.query.assistant === '1'
+/** Responsable qualité : consultation seule, données lues par l'API de consultation. */
+const consultationQualite = !!route.meta.consultationQualite
 const periodiciteAssistant = route.query.periodicite || ''
 const LIBELLES_MOMENT = { DEMARRAGE: 'Démarrage', APRES_PAUSE: 'Après la pause', FIN_POSTE: 'Fin de poste' }
 const libelleMoment = LIBELLES_MOMENT[periodiciteAssistant] || periodiciteAssistant
@@ -101,7 +105,9 @@ const filteredSessions = computed(() => {
 const fetchSessionData = async (targetStatutId) => {
   loading.value = true
   try {
-    const res = await execAssemblageService.getVerifMachine(targetStatutId)
+    const res = consultationQualite
+      ? await apiClient.get(`/consultation/verif-machine/${targetStatutId}`)
+      : await execAssemblageService.getVerifMachine(targetStatutId)
     if (res.data) {
       currentStatutId.value = targetStatutId
 
@@ -290,6 +296,10 @@ const titre = computed(() => {
 })
 
 const handleBackArrow = () => {
+  if (consultationQualite) {
+    router.back()
+    return
+  }
   if (modeAssistant) {
     retourMachines()
     return

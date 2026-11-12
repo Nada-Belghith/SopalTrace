@@ -19,7 +19,10 @@ const errorMessage = ref('')
 
 onMounted(async () => { 
   try {
-    const response = await apiClient.get(`/ExecEchantillonnage/${execControleOfId}`, { params: { posteCode: posteCode || undefined } })
+    // Responsable qualité : consultation par le document (statutId), lecture seule.
+    const response = route.meta.consultationQualite
+      ? await apiClient.get(`/consultation/echantillonnage/${route.params.statutId}`)
+      : await apiClient.get(`/ExecEchantillonnage/${execControleOfId}`, { params: { posteCode: posteCode || undefined } })
     echantillonnagePlan.value = response.data
   } catch (error) {
     console.error("Erreur chargement:", error)
@@ -30,6 +33,7 @@ onMounted(async () => {
 })
 
 const goBack = () => {
+  if (route.meta.consultationQualite) return router.back()
   router.push({ name: 'operateur-of-fini', query: { execControleOfId: execControleOfId, posteCode: posteCode, equipe: route.query.equipe || undefined } })
 }
 

@@ -101,7 +101,10 @@ const appliquer = (data) => {
 const charger = async (statutId = null) => {
   chargement.value = true
   try {
-    const res = statutId
+    // Responsable qualité : consultation seule (le serveur renvoie peutSaisir = false).
+    const res = route.meta.consultationQualite
+      ? await apiClient.get(`/consultation/rc-poste/${statutId || route.params.statutId}`)
+      : statutId
       ? await apiClient.get(`/ExecRcPoste/statut/${statutId}`)
       : await execAssemblageService.getPlanRcPoste(execControleOfId, posteCode, equipeTablette || '')
     appliquer(res.data)
@@ -234,6 +237,7 @@ const signalerPlanManquant = async () => {
 }
 
 const retour = () => {
+  if (route.meta.consultationQualite) return router.back()
   if (modifie.value && !confirm('Des modifications ne sont pas enregistrées. Quitter quand même ?')) return
   router.push({ name: 'operateur-of-fini', query: { execControleOfId, posteCode, equipe: route.query.equipe || undefined } })
 }

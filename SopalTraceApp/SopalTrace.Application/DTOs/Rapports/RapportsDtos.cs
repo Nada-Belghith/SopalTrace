@@ -201,6 +201,8 @@ public class SourceDocumentDto
 {
     public Guid? DocumentEnteteId { get; set; }
     public Guid? ExecControleDocumentStatutId { get; set; }
+    /// <summary>Document d'exécution : document qualité qu'il applique (plan de vérification machine…), pour l'afficher à l'écran.</summary>
+    public Guid? DocumentAppliqueId { get; set; }
     /// <summary>QUALITE ou EXECUTION.</summary>
     public string Categorie { get; set; } = "";
     public string TypeCode { get; set; } = "";

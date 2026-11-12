@@ -333,18 +333,12 @@ const router = createRouter({
           meta: { roles: ['RESPONSABLE_QUALITE'] }
         },
         {
-          // Aperçu à l'écran des résultats d'assemblage d'un poste (toutes équipes du jour), même pendant l'OF.
-          path: 'resultats-assemblage/:statutId',
-          name: 'qualite-resultats-assemblage',
-          component: () => import('@/views/Operateur/ResultatsAssemblageView.vue'),
-          meta: { roles: ['RESPONSABLE_QUALITE'] }
-        },
-        {
-          // Registre de traçabilité d'un poste (un seul pour toutes les équipes), en lecture seule.
-          path: 'registre/:statutId',
-          name: 'qualite-registre',
-          component: () => import('@/views/Qualite/RegistreConsultationView.vue'),
-          meta: { roles: ['RESPONSABLE_QUALITE'] }
+          // Document rempli par les opérateurs, avec le même écran qu'eux (lecture seule) et son impression par
+          // le modèle rattaché. type : PLAN_ASS, REGISTRE_TRACA, VERIF_MACHINE, ECHANTILLONNAGE, RESULTAT_CONTROLE_POSTE.
+          path: 'document/:type/:statutId',
+          name: 'qualite-document',
+          component: () => import('@/views/Qualite/ConsultationDocumentView.vue'),
+          meta: { roles: ['RESPONSABLE_QUALITE'], consultationQualite: true }
         },
         {
           path: 'formulaires',
