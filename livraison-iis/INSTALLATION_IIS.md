@@ -44,7 +44,8 @@ Puis, dans une invite de commandes **administrateur** : `iisreset`.
    (le service SQL Server n'a pas accès aux dossiers personnels).
 2. SSMS → clic droit **Bases de données** → **Restaurer la base de données…**
    - **Support** → `…` → **Ajouter** → `SopalTraceDB.bak`
-   - page **Fichiers** : cocher **Déplacer tous les fichiers vers le dossier** (la sauvegarde provient d'un serveur Linux)
+   - **Destination → Base de données** : taper **`SopalTraceDB`** (nom attendu par les scripts de migration)
+   - page **Fichiers** : cocher **Déplacer tous les fichiers vers le dossier**
    - **OK**
 3. Ouvrir `base\creer_compte_api.sql`, **remplacer le mot de passe**, exécuter (F5).
 4. Clic droit sur le serveur → **Propriétés** → **Sécurité** → *Mode d'authentification SQL Server et Windows* → OK,

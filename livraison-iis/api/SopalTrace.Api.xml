@@ -116,6 +116,28 @@
         <member name="M:SopalTrace.Api.Controllers.Execution.AvancementAssemblageController.Terminer(System.Guid,System.String,System.String)">
             <summary>Termine le poste (ou clôture l'OF si elle est demandée) une fois les tâches de fin faites.</summary>
         </member>
+        <member name="T:SopalTrace.Api.Controllers.Execution.ConsultationDocumentsController">
+            <summary>
+            Consultation à l'écran des documents remplis par les opérateurs (vérification machine, fiche d'échantillonnage,
+            résultat du contrôle au poste), en lecture seule : le responsable qualité les suit même pendant l'OF. Mêmes données
+            que les écrans des opérateurs ; aucune écriture ici.
+            </summary>
+        </member>
+        <member name="T:SopalTrace.Api.Controllers.Execution.ConsultationRegistreController">
+            <summary>
+            Consultation à l'écran du registre de traçabilité d'un poste (un seul registre pour toutes les équipes de l'OF),
+            en lecture seule : le responsable qualité suit les lignes même pendant l'OF. Aucune écriture ici.
+            </summary>
+        </member>
+        <member name="T:SopalTrace.Api.Controllers.Execution.ResultatsAssemblageController">
+            <summary>
+            Consultation à l'écran des résultats d'assemblage d'une équipe sur un poste : mêmes valeurs que la fiche PDF
+            (contrôles de lot, tableau horaire des contrôles de production, fin de poste), sans générer de document.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Api.Controllers.Execution.ResultatsAssemblageController.GetResultats(System.Guid)">
+            <summary>Document du poste pour la journée, commun à toutes les équipes (pas un document par équipe).</summary>
+        </member>
         <member name="T:SopalTrace.Api.Controllers.Execution.VerifMachinePosteController">
             <summary>Vérifications machine d'un poste d'assemblage : machines à vérifier, validation par moment, historique.</summary>
         </member>
@@ -133,6 +155,9 @@
             Magasin : préparation des OF et expédition des BL à la douchette. Chaque scan est un appel (enregistré aussitôt) ;
             le contenu brut est lu et validé par le serveur. Le magasinier est celui du jeton.
             </summary>
+        </member>
+        <member name="M:SopalTrace.Api.Controllers.MagasinierController.GetDemandes">
+            <summary>Articles demandés par les opérateurs et pas encore scannés.</summary>
         </member>
         <member name="T:SopalTrace.Api.Controllers.ModeleFabricationController">
             <summary>Modèles de fabrication. Les erreurs sont journalisées et traduites par ExceptionMiddleware.</summary>
@@ -237,8 +262,11 @@
         <member name="M:SopalTrace.Api.Controllers.TracabiliteController.ValidateLot(System.Guid,System.String,System.String)">
             <summary>Lot de corps / volant reconnu pour l'article de l'OF.</summary>
         </member>
-        <member name="M:SopalTrace.Api.Controllers.TracabiliteController.ConfirmerEquipe(System.Guid,System.String)">
+        <member name="M:SopalTrace.Api.Controllers.TracabiliteController.ConfirmerEquipe(System.Guid,System.String,System.Boolean)">
             <summary>L'équipe en production confirme ses lots (obligatoire avant sa fin de poste).</summary>
+        </member>
+        <member name="M:SopalTrace.Api.Controllers.TracabiliteController.DemanderScan(System.Guid,SopalTrace.Application.DTOs.Tracabilite.DemandeScanRequestDto)">
+            <summary>Demande au magasinier de scanner des composants de la nomenclature encore absents (non bloquant).</summary>
         </member>
         <member name="M:SopalTrace.Api.Controllers.TracabiliteController.AnnulerLigne(System.Guid,SopalTrace.Application.DTOs.Tracabilite.AnnulerLigneTracabiliteDto)">
             <summary>Annule une ligne erronée : elle reste dans l'historique avec son motif.</summary>

@@ -423,33 +423,63 @@
         </member>
         <member name="T:SopalTrace.Application.DTOs.Magasin.ScanRequest">
             <summary>Contenu brut lu par la douchette (ou la caméra) ; le serveur le nettoie et le lit.</summary>
+            <param name="Contenu">Contenu brut de l'étiquette.</param>
+            <param name="ConfirmerNonControle">Le magasinier confirme le scan d'un lot dont la réception n'est pas encore contrôlée (Q).</param>
         </member>
-        <member name="M:SopalTrace.Application.DTOs.Magasin.ScanRequest.#ctor(System.String)">
+        <member name="M:SopalTrace.Application.DTOs.Magasin.ScanRequest.#ctor(System.String,System.Boolean)">
             <summary>Contenu brut lu par la douchette (ou la caméra) ; le serveur le nettoie et le lit.</summary>
+            <param name="Contenu">Contenu brut de l'étiquette.</param>
+            <param name="ConfirmerNonControle">Le magasinier confirme le scan d'un lot dont la réception n'est pas encore contrôlée (Q).</param>
+        </member>
+        <member name="P:SopalTrace.Application.DTOs.Magasin.ScanRequest.Contenu">
+            <summary>Contenu brut de l'étiquette.</summary>
+        </member>
+        <member name="P:SopalTrace.Application.DTOs.Magasin.ScanRequest.ConfirmerNonControle">
+            <summary>Le magasinier confirme le scan d'un lot dont la réception n'est pas encore contrôlée (Q).</summary>
         </member>
         <member name="T:SopalTrace.Application.DTOs.Magasin.TerminerPreparationRequest">
-            <summary>Motif obligatoire si des composants de la nomenclature n'ont pas été servis.</summary>
+            <summary>Commentaire facultatif si des composants de la nomenclature n'ont pas été servis.</summary>
         </member>
         <member name="M:SopalTrace.Application.DTOs.Magasin.TerminerPreparationRequest.#ctor(System.String)">
-            <summary>Motif obligatoire si des composants de la nomenclature n'ont pas été servis.</summary>
+            <summary>Commentaire facultatif si des composants de la nomenclature n'ont pas été servis.</summary>
+        </member>
+        <member name="T:SopalTrace.Application.DTOs.Magasin.LotScanneDto">
+            <summary>StatutReception : contrôle de la réception au scan (A, AD, Q) ; null hors composant acheté.</summary>
+        </member>
+        <member name="M:SopalTrace.Application.DTOs.Magasin.LotScanneDto.#ctor(System.Guid,System.String,System.String,System.Nullable{System.DateTime},System.String)">
+            <summary>StatutReception : contrôle de la réception au scan (A, AD, Q) ; null hors composant acheté.</summary>
         </member>
         <member name="T:SopalTrace.Application.DTOs.Magasin.ComposantPreparationDto">
             <summary>
-            QuantiteServie : somme des quantités portées par les étiquettes (null si aucune n'en indique).
-            Servi : quantité servie au moins égale à la quantité requise.
+            QuantiteRequise : besoin de la nomenclature, pour information (le scan ne relève que les n° de lot).
+            Servi : au moins un lot scanné.
+            DemandeParOperateur : un opérateur a demandé le scan de cet article (demande en attente).
             </summary>
         </member>
-        <member name="M:SopalTrace.Application.DTOs.Magasin.ComposantPreparationDto.#ctor(System.String,System.String,System.String,System.Decimal,System.Nullable{System.Decimal},System.Boolean,System.Collections.Generic.List{SopalTrace.Application.DTOs.Magasin.LotScanneDto})">
+        <member name="M:SopalTrace.Application.DTOs.Magasin.ComposantPreparationDto.#ctor(System.String,System.String,System.String,System.Decimal,System.Boolean,System.Collections.Generic.List{SopalTrace.Application.DTOs.Magasin.LotScanneDto},System.Boolean)">
             <summary>
-            QuantiteServie : somme des quantités portées par les étiquettes (null si aucune n'en indique).
-            Servi : quantité servie au moins égale à la quantité requise.
+            QuantiteRequise : besoin de la nomenclature, pour information (le scan ne relève que les n° de lot).
+            Servi : au moins un lot scanné.
+            DemandeParOperateur : un opérateur a demandé le scan de cet article (demande en attente).
             </summary>
         </member>
         <member name="T:SopalTrace.Application.DTOs.Magasin.PreparationDto">
-            <summary>OF à préparer, avec sa nomenclature et, si elle existe, sa préparation (Id null sinon).</summary>
+            <summary>
+            OF à préparer, avec sa nomenclature et, si elle existe, sa préparation (Id null sinon).
+            ScanSurDemande : préparation terminée mais des articles sont demandés par un opérateur, qui peuvent encore être scannés.
+            </summary>
         </member>
-        <member name="M:SopalTrace.Application.DTOs.Magasin.PreparationDto.#ctor(System.Nullable{System.Guid},System.String,System.String,System.String,System.String,System.Decimal,System.String,System.String,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.String,System.Int32,System.Collections.Generic.List{SopalTrace.Application.DTOs.Magasin.ComposantPreparationDto})">
-            <summary>OF à préparer, avec sa nomenclature et, si elle existe, sa préparation (Id null sinon).</summary>
+        <member name="M:SopalTrace.Application.DTOs.Magasin.PreparationDto.#ctor(System.Nullable{System.Guid},System.String,System.String,System.String,System.String,System.Decimal,System.String,System.String,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.String,System.Int32,System.Collections.Generic.List{SopalTrace.Application.DTOs.Magasin.ComposantPreparationDto},System.Boolean)">
+            <summary>
+            OF à préparer, avec sa nomenclature et, si elle existe, sa préparation (Id null sinon).
+            ScanSurDemande : préparation terminée mais des articles sont demandés par un opérateur, qui peuvent encore être scannés.
+            </summary>
+        </member>
+        <member name="T:SopalTrace.Application.DTOs.Magasin.DemandeScanDto">
+            <summary>Article demandé au magasin par un opérateur pour un OF.</summary>
+        </member>
+        <member name="M:SopalTrace.Application.DTOs.Magasin.DemandeScanDto.#ctor(System.Guid,System.String,System.String,System.String,System.String,System.String,System.DateTime)">
+            <summary>Article demandé au magasin par un opérateur pour un OF.</summary>
         </member>
         <member name="T:SopalTrace.Application.DTOs.Magasin.ScanPreparationDto">
             <summary>Résultat d'un scan : la préparation à jour et la ligne ajoutée (pour la mettre en évidence).</summary>
@@ -599,6 +629,12 @@
         <member name="P:SopalTrace.Application.DTOs.QualityPlans.Modeles.ModeleResponseDto.RowVersion">
             <summary>Version du document (RowVersion en base64), à renvoyer telle quelle lors de l'enregistrement.</summary>
         </member>
+        <member name="T:SopalTrace.Application.DTOs.QualityPlans.Referentiels.TypeSectionDto">
+            <summary>Type de section : titre dans les plans (null : non proposé dans les plans) et titre dans un plan de produit fini.</summary>
+        </member>
+        <member name="M:SopalTrace.Application.DTOs.QualityPlans.Referentiels.TypeSectionDto.#ctor(System.Guid,System.String,System.String,System.String)">
+            <summary>Type de section : titre dans les plans (null : non proposé dans les plans) et titre dans un plan de produit fini.</summary>
+        </member>
         <member name="T:SopalTrace.Application.DTOs.QualityPlans.Referentiels.MachineVerifDto">
             <summary>
             Machine et présentation de son formulaire de vérification (lue en base, plus déduite du code machine).
@@ -743,6 +779,9 @@
         <member name="T:SopalTrace.Application.DTOs.Rapports.SourceDocumentDto">
             <summary>Document (qualité ou d'exécution) consultable en PDF, avec le modèle qui le met en forme.</summary>
         </member>
+        <member name="P:SopalTrace.Application.DTOs.Rapports.SourceDocumentDto.DocumentAppliqueId">
+            <summary>Document d'exécution : document qualité qu'il applique (plan de vérification machine…), pour l'afficher à l'écran.</summary>
+        </member>
         <member name="P:SopalTrace.Application.DTOs.Rapports.SourceDocumentDto.Categorie">
             <summary>QUALITE ou EXECUTION.</summary>
         </member>
@@ -813,6 +852,12 @@
         <member name="P:SopalTrace.Application.DTOs.Tracabilite.RegistreTracabiliteDto.EstTermine">
             <summary>OF clôturé : registre en lecture seule.</summary>
         </member>
+        <member name="P:SopalTrace.Application.DTOs.Tracabilite.RegistreTracabiliteDto.ArticlesNonScannes">
+            <summary>
+            Composants de la nomenclature servis par le magasin et pas encore scannés : l'opérateur
+            peut en demander le scan au magasinier.
+            </summary>
+        </member>
         <member name="P:SopalTrace.Application.DTOs.Tracabilite.RegistreTracabiliteDto.EquipeSaisie">
             <summary>Équipe en production : la seule qui ajoute des lignes et confirme ses lots.</summary>
         </member>
@@ -822,11 +867,20 @@
         <member name="P:SopalTrace.Application.DTOs.Tracabilite.RegistreTracabiliteRowDto.Annulee">
             <summary>Ligne annulée (erreur de saisie) : gardée dans l'historique avec son motif.</summary>
         </member>
+        <member name="P:SopalTrace.Application.DTOs.Tracabilite.RegistreTracabiliteRowDto.Validee">
+            <summary>Ligne d'un registre validé par son équipe sur le poste : figée, elle ne peut plus être annulée.</summary>
+        </member>
         <member name="P:SopalTrace.Application.DTOs.Tracabilite.ComposantSelectionneDto.CodeArticle">
             <summary>Article du composant (obligatoire en saisie) ; la désignation n'est qu'un libellé.</summary>
         </member>
         <member name="P:SopalTrace.Application.DTOs.Tracabilite.AddRegistreTracabiliteDto.PosteCode">
             <summary>Poste de la tablette (doit être affecté à l'OF).</summary>
+        </member>
+        <member name="P:SopalTrace.Application.DTOs.Tracabilite.ArticleNonScanneDto.Demande">
+            <summary>Scan déjà demandé au magasin (demande en attente).</summary>
+        </member>
+        <member name="T:SopalTrace.Application.DTOs.Tracabilite.DemandeScanRequestDto">
+            <summary>Articles de la nomenclature dont l'opérateur demande le scan au magasinier.</summary>
         </member>
         <member name="P:SopalTrace.Application.Dtos.VerifMachine.ExecVerifMachineReponseDto.MatriculeOperateur">
             <summary>Renvoyé en lecture ; ignoré en écriture (le matricule enregistré est celui du jeton).</summary>
@@ -885,10 +939,16 @@
             <summary>Libellé affiché pendant l'OF : la cote saisie au démarrage remplace celle du plan.</summary>
         </member>
         <member name="T:SopalTrace.Application.Helpers.EtiquetteComposant">
-            <summary>Contenu d'une étiquette de composant : article, lot, rapport de contrôle rapide et quantité (facultatifs).</summary>
+            <summary>
+            Contenu d'une étiquette de composant : article, lot et rapport de contrôle (obligatoires). Pas de quantité : la
+            quantité d'un lot est répartie sur plusieurs paquets qui portent le même n° de lot, seul le n° de lot compte.
+            </summary>
         </member>
-        <member name="M:SopalTrace.Application.Helpers.EtiquetteComposant.#ctor(System.String,System.String,System.String,System.Nullable{System.Decimal})">
-            <summary>Contenu d'une étiquette de composant : article, lot, rapport de contrôle rapide et quantité (facultatifs).</summary>
+        <member name="M:SopalTrace.Application.Helpers.EtiquetteComposant.#ctor(System.String,System.String,System.String)">
+            <summary>
+            Contenu d'une étiquette de composant : article, lot et rapport de contrôle (obligatoires). Pas de quantité : la
+            quantité d'un lot est répartie sur plusieurs paquets qui portent le même n° de lot, seul le n° de lot compte.
+            </summary>
         </member>
         <member name="T:SopalTrace.Application.Helpers.EtiquetteMagasin">
             <summary>
@@ -896,8 +956,8 @@
             puis Entrée. Le serveur refait toute la lecture (le front n'est qu'une aide à la saisie) :
             <list type="bullet">
             <item>nettoyage : caractères de contrôle, préfixe d'identification de symbologie (« ]Q1 », « ]C1 »…) ;</item>
-            <item>étiquette composant au format « cd:ARTICLE/lot:LOT[/rpt:RAPPORT][/qty:QUANTITE] » (séparateurs / | ;)
-              ou positionnel « ARTICLE;LOT[;RAPPORT[;QUANTITE]] » ;</item>
+            <item>étiquette composant au format « cd:ARTICLE/lot:LOT/rpt:RAPPORT » (séparateurs / | ;, autres champs ignorés)
+              ou positionnel « ARTICLE;LOT;RAPPORT » ;</item>
             <item>OF ou BL : le numéro seul, ou « of:NUMERO » / « bl:NUMERO ».</item>
             </list>
             </summary>
@@ -954,10 +1014,16 @@
             Règle unique du libellé d'une section de plan, appliquée à l'enregistrement (serveur) et à l'affichage (front,
             utils/sectionTitleUtils.js → titreSection) :
             <list type="bullet">
-            <item>section typée : « Caractéristiques à contrôler » + libellé du type de section (repris tel quel)
-            + « (périodicité) » si une périodicité est choisie ;</item>
+            <item>section typée : titre du type de section (TypeSection.Libelle, ou TypeSection.LibelleProduitFini dans un
+            plan de produit fini) + « (périodicité) » si une périodicité est choisie ;</item>
             <item>section sans type : le titre libre saisi.</item>
             </list>
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Helpers.LibellesSection.TitreType(SopalTrace.Domain.Entities.TypeSection,System.String)">
+            <summary>
+            Titre du type de section pour ce type de document : LibelleProduitFini dans un plan de produit fini, Libelle
+            ailleurs. Null = type non proposé dans ce document (la section garde alors son titre saisi).
             </summary>
         </member>
         <member name="M:SopalTrace.Application.Helpers.LibellesSection.Periodicite(System.Int32,System.String,System.Nullable{System.Int32})">
@@ -992,14 +1058,30 @@
             </list>
             </summary>
         </member>
-        <member name="M:SopalTrace.Application.Helpers.ReferencesLignesQualite.NormaliserLibellesAsync(System.Collections.Generic.List{SopalTrace.Domain.Entities.DocumentSection},SopalTrace.Application.Interfaces.IDictionnaireQualiteRepository)">
+        <member name="M:SopalTrace.Application.Helpers.ReferencesLignesQualite.NormaliserLibellesAsync(System.Collections.Generic.List{SopalTrace.Domain.Entities.DocumentSection},SopalTrace.Application.Interfaces.IDictionnaireQualiteRepository,System.String)">
             <summary>
-            Libellé enregistré = libellé du type + périodicité (<see cref="T:SopalTrace.Application.Helpers.LibellesSection"/>) : la base, l'API et
+            Libellé enregistré = titre du type + périodicité (<see cref="T:SopalTrace.Application.Helpers.LibellesSection"/>) : la base, l'API et
             l'affichage donnent toujours le même titre, quel que soit le texte envoyé par l'éditeur ou l'import.
             </summary>
         </member>
         <member name="M:SopalTrace.Application.Helpers.ReferencesLignesQualite.TrouverMoyen(System.Collections.Generic.IEnumerable{SopalTrace.Domain.Entities.MoyenControle},System.String)">
             <summary>Recherche par libellé, par libellé sans précision entre parenthèses, puis par code.</summary>
+        </member>
+        <member name="T:SopalTrace.Application.Helpers.SuiviLots">
+            <summary>
+            Origine du lot d'un composant de la nomenclature :
+            * semi-fini fabriqué chez Sopal (corps, volant, piston) : son lot est un n° d'OF, pas de réception ;
+            * composant acheté : son lot est un n° de réception Sage, contrôlé au scan.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Helpers.SuiviLots.ServiParMagasin(SopalTrace.Domain.Entities.Article)">
+            <summary>
+            Servi par le magasin : tout sauf les semi-finis (corps, volant) qui arrivent de l'atelier qui les fabrique ;
+            le piston, semi-fini lui aussi, passe par le magasin.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Helpers.SuiviLots.ControleReception(SopalTrace.Domain.Entities.Article)">
+            <summary>Le lot scanné doit être une réception Sage acceptée (A, AD) ou confirmée (Q).</summary>
         </member>
         <member name="T:SopalTrace.Application.Helpers.TexteReference">
             <summary>
@@ -1184,6 +1266,9 @@
         <member name="M:SopalTrace.Application.Interfaces.Execution.IExecRcPosteRepository.GetQuantiteLanceeAsync(System.Guid)">
             <summary>Quantité lancée de l'OF (ERP).</summary>
         </member>
+        <member name="M:SopalTrace.Application.Interfaces.Execution.IExecRcPosteRepository.GetNumeroOfAsync(System.Guid)">
+            <summary>Numéro de l'OF de l'exécution.</summary>
+        </member>
         <member name="M:SopalTrace.Application.Interfaces.Execution.IExecRcPosteRepository.GetValidationsEquipesAsync(System.Guid,System.String,System.Nullable{System.DateTime})">
             <summary>Validations des équipes (marqueurs par session) sur le poste : du jour de production donné, ou de tous les jours.</summary>
         </member>
@@ -1276,6 +1361,9 @@
         <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteRepository.GetHistoriqueAsync(System.Guid,System.String)">
             <summary>Lignes du registre d'un poste de l'OF (chaque poste a son registre) ; tous les postes si aucun n'est donné.</summary>
         </member>
+        <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteRepository.GetBesoinsAsync(System.String)">
+            <summary>Besoins de l'OF (nomenclature × quantité) avec leurs articles et natures.</summary>
+        </member>
         <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteRepository.GetConfirmationsAsync(System.Guid)">
             <summary>Confirmations des équipes (statuts du registre par session).</summary>
         </member>
@@ -1295,8 +1383,14 @@
         <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteService.GetRegistreTracabiliteAsync(System.Guid,System.String)">
             <summary>Registre de l'OF vu depuis un poste : l'équipe qui saisit est celle qui tient le poste.</summary>
         </member>
-        <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteService.ConfirmerEquipeAsync(System.Guid,System.String,System.String)">
-            <summary>L'équipe en production confirme ses lots (avant sa fin de poste).</summary>
+        <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteService.ConfirmerEquipeAsync(System.Guid,System.String,System.String,System.Boolean)">
+            <summary>
+            L'équipe en production confirme ses lots (avant sa fin de poste) ; <c>forcer</c> valide malgré des articles
+            demandés au magasin pas encore scannés.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteService.DemanderScanAsync(System.Guid,SopalTrace.Application.DTOs.Tracabilite.DemandeScanRequestDto,System.String)">
+            <summary>Demande au magasin le scan de composants de la nomenclature (e-mail aux magasiniers).</summary>
         </member>
         <member name="M:SopalTrace.Application.Interfaces.Execution.ITracabiliteService.AnnulerLigneAsync(System.Guid,System.String,System.String)">
             <summary>Annule une ligne erronée (gardée dans l'historique avec son motif).</summary>
@@ -1457,6 +1551,10 @@
         <member name="M:SopalTrace.Application.Interfaces.IEmailService.SendAccessRequestToAdminEmailAsync(System.String,System.String,System.String,System.String,System.String)">
             <summary>Notification d'une demande à traiter. L'e-mail n'est qu'un rappel : la file des demandes est dans l'application.</summary>
         </member>
+        <member name="M:SopalTrace.Application.Interfaces.IEmailService.SendEcartQuantiteLanceeEmailAsync(System.String,System.String,System.String,System.String,System.Int32,System.Int32,System.String)">
+            <summary>Demande de l'opérateur au magasin : articles de la nomenclature de l'OF à scanner, avec le lien vers l'OF.</summary>
+            <summary>Pièces conformes du poste différentes de la quantité lancée à la validation des heures d'une équipe.</summary>
+        </member>
         <member name="M:SopalTrace.Application.Interfaces.IErpService.CountActiveEmployeesWithEmailAsync(System.String)">
             <summary>Nombre d'employés actifs de l'ERP portant cette adresse e-mail.</summary>
         </member>
@@ -1515,6 +1613,21 @@
         </member>
         <member name="M:SopalTrace.Application.Interfaces.IMagasinRepository.GetPreparationActiveAsync(System.String)">
             <summary>Préparation non annulée de l'OF, avec ses lots.</summary>
+        </member>
+        <member name="M:SopalTrace.Application.Interfaces.IMagasinRepository.GetReceptionAsync(System.String,System.String)">
+            <summary>Réception Sage de ce n° pour cet article (le n° de lot d'un composant acheté).</summary>
+        </member>
+        <member name="M:SopalTrace.Application.Interfaces.IMagasinRepository.GetDemandesEnAttenteAsync(System.String)">
+            <summary>Demandes de scan en attente (d'un OF, ou de tous si null), les plus anciennes d'abord.</summary>
+        </member>
+        <member name="M:SopalTrace.Application.Interfaces.IMagasinRepository.CompleterRegistreAsync(System.String,System.String,System.String,System.String)">
+            <summary>
+            Premier lot d'un composant scanné après des lignes du registre de traçabilité de l'OF : il est ajouté aux lignes
+            valides qui n'ont pas encore ce composant (depuis la 1re ligne).
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Interfaces.IMagasinRepository.ComposantDejaScanneAsync(System.String,System.String)">
+            <summary>Le composant a déjà au moins un lot scanné pour l'OF (préparations non annulées).</summary>
         </member>
         <member name="M:SopalTrace.Application.Interfaces.IMagasinRepository.GetExpeditionDuBlAsync(System.String)">
             <summary>Expédition du BL avec ses OF (et leurs articles).</summary>
@@ -2208,6 +2321,9 @@
         <member name="M:SopalTrace.Application.Rapports.Execution.IDonneesExecutionRepository.GetTranchesAsync(System.Guid,System.Nullable{System.Guid})">
             <summary>Bilans des tranches horaires de l'équipe (session) sur l'OF.</summary>
         </member>
+        <member name="M:SopalTrace.Application.Rapports.Execution.IDonneesExecutionRepository.GetStatutsPlanAssDuJourAsync(System.Guid,System.String,System.Nullable{System.DateTime})">
+            <summary>Documents de plan d'assemblage du poste pour ce jour (une équipe chacun), dans l'ordre des équipes.</summary>
+        </member>
         <member name="M:SopalTrace.Application.Rapports.Execution.IDonneesExecutionRepository.GetPremierStatutRegistreAsync(System.Guid,System.String)">
             <summary>
             Document de registre qui porte le PDF du registre d'un poste : le premier (les suivants, confirmations des autres
@@ -2276,6 +2392,12 @@
             <summary>
             Fiche vierge : chaque section de contrôle du plan (réglage, première et dernière pièce, 100 %) avec toutes ses
             caractéristiques, cases à remplir vides ; tableau horaire et fin de poste vides.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Rapports.Execution.DefinitionRapportResultatsAssemblage.ChargerPosteDuJourAsync(System.Guid)">
+            <summary>
+            Document du poste pour la journée, commun à toutes les équipes : réponses de lot, contrôles de production et
+            bilans horaires de chaque équipe réunis (le tableau horaire couvre ainsi les 24 heures).
             </summary>
         </member>
         <member name="M:SopalTrace.Application.Rapports.Execution.DefinitionRapportResultatsAssemblage.Construire(SopalTrace.Application.Rapports.Execution.StatutExecutionRapport,System.Collections.Generic.IReadOnlyList{SopalTrace.Application.Rapports.Execution.SectionPlanRapport},System.Collections.Generic.IReadOnlyList{SopalTrace.Application.Rapports.Execution.ReponseLigneRapport},System.Collections.Generic.IReadOnlyList{SopalTrace.Application.Rapports.Execution.OccurrenceRapport},System.Collections.Generic.IReadOnlyList{SopalTrace.Application.Rapports.Execution.TrancheRapport})">
@@ -2612,7 +2734,7 @@
             colonne de l'ancienne version retirée du formulaire sont abandonnées (une colonne inconnue reste refusée par la base).
             </summary>
         </member>
-        <member name="M:SopalTrace.Application.Services.DocumentService.CompleterReferencesAsync(System.Collections.Generic.ICollection{SopalTrace.Domain.Entities.DocumentSection})">
+        <member name="M:SopalTrace.Application.Services.DocumentService.CompleterReferencesAsync(SopalTrace.Domain.Entities.DocumentEntete)">
             <summary>Rattache ou crée les référentiels des lignes (caractéristiques, moyens, instruments).</summary>
         </member>
         <member name="M:SopalTrace.Application.Services.DocumentService.PersisterNouveauDocumentAsync(SopalTrace.Domain.Entities.DocumentEntete)">
@@ -2716,8 +2838,25 @@
         </member>
         <member name="M:SopalTrace.Application.Services.ExecRcPosteService.ValiderEquipeAsync(System.Guid,System.String)">
             <summary>
-            L'équipe en production valide ses heures sur le document du jour (au moins une heure de pièces réalisées
-            saisie) : sa tâche « contrôle au poste » est faite. Le document reste ouvert pour les équipes suivantes.
+            L'équipe en production valide ses heures sur le document du jour : sa tâche « contrôle au poste » est faite.
+            Chaque heure commencée est complète (pièces réalisées et défauts de chaque ligne, 0 s'il n'y en a pas) et les
+            pièces rebutées de l'équipe sont saisies (0 sinon). Un écart avec la quantité lancée ne bloque pas : le
+            responsable qualité en est informé par e-mail. Le document reste ouvert pour les équipes suivantes.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Services.ExecRcPosteService.VerifierHeuresCompletes(SopalTrace.Domain.Entities.ExecControleDocumentStatut,SopalTrace.Domain.Entities.DocumentEntete,System.String,System.Collections.Generic.HashSet{System.String})">
+            <summary>
+            Heures de l'équipe commencées (une valeur saisie) : pièces réalisées et défauts de chaque ligne obligatoires
+            (0 s'il n'y a pas de défaut) ; pièces rebutées de l'équipe obligatoires (0 si aucune).
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Services.ExecRcPosteService.LibelleTranche(System.String)">
+            <summary>« 06-07 » → « 06 h – 07 h ».</summary>
+        </member>
+        <member name="M:SopalTrace.Application.Services.ExecRcPosteService.SignalerEcartQuantiteAsync(SopalTrace.Domain.Entities.ExecControleDocumentStatut,System.String,System.String)">
+            <summary>
+            Pièces conformes cumulées du poste (tous les jours de l'OF) différentes de la quantité lancée : le
+            responsable qualité est prévenu par e-mail. Un envoi en échec ne bloque pas la validation.
             </summary>
         </member>
         <member name="M:SopalTrace.Application.Services.ExecRcPosteService.CreerNouveauDocumentAsync(System.Guid,System.String,System.DateTime,System.String,System.String)">
@@ -2737,12 +2876,6 @@
         </member>
         <member name="M:SopalTrace.Application.Services.ExecRcPosteService.PiecesConformes(SopalTrace.Domain.Entities.ExecControleDocumentStatut)">
             <summary>Pièces conformes d'un document (même calcul que son bilan).</summary>
-        </member>
-        <member name="M:SopalTrace.Application.Services.ExecRcPosteService.VerifierQuantiteLanceeAsync(SopalTrace.Domain.Entities.ExecControleDocumentStatut,SopalTrace.Application.DTOs.Execution.ExecRcPosteDto,System.String,System.Collections.Generic.HashSet{System.String})">
-            <summary>
-            Un poste ne peut pas déclarer plus de pièces conformes que la quantité lancée de l'OF : le cumul de tous
-            les documents du poste (tous les jours de l'OF), saisie en cours comprise, est vérifié avant d'enregistrer.
-            </summary>
         </member>
         <member name="M:SopalTrace.Application.Services.ExecRcPosteService.CalculerBilan(System.Collections.Generic.IEnumerable{SopalTrace.Domain.Entities.ExecControleLigneReponse},System.Collections.Generic.IEnumerable{SopalTrace.Domain.Entities.ExecRcPosteReponse},System.Int32)">
             <summary>Pièces testées = réalisées + défauts ; conformes = testées − rebutées (règles de l'écran opérateur).</summary>
@@ -3216,11 +3349,25 @@
             Le magasinier est toujours celui du jeton.
             </summary>
         </member>
+        <member name="M:SopalTrace.Application.Services.MagasinService.GetDemandesEnAttenteAsync">
+            <summary>Articles demandés par les opérateurs, en attente de scan (tous les OF).</summary>
+        </member>
         <member name="M:SopalTrace.Application.Services.MagasinService.OuvrirPreparationAsync(System.String)">
             <summary>Reprend la préparation de l'OF si elle existe (en cours ou terminée), sinon en ouvre une.</summary>
         </member>
+        <member name="M:SopalTrace.Application.Services.MagasinService.ScannerComposantAsync(System.Guid,System.String,System.Boolean)">
+            <summary>
+            Scan d'une étiquette : article de la nomenclature, lot non déjà scanné et, pour un composant acheté, réception
+            Sage acceptée (A, AD) — une réception refusée (R) est rejetée, une réception pas encore contrôlée (Q) n'est
+            acceptée que si le magasinier le confirme. Une préparation terminée n'accepte que les articles demandés par un
+            opérateur. Le premier lot d'un composant complète les lignes du registre déjà saisies.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Services.MagasinService.ControlerReceptionAsync(SopalTrace.Domain.Entities.MfgmatBesoinOf,System.String,System.Boolean)">
+            <summary>Statut de la réception du lot (null si l'article n'est pas un composant acheté).</summary>
+        </member>
         <member name="M:SopalTrace.Application.Services.MagasinService.TerminerPreparationAsync(System.Guid,System.String)">
-            <summary>Composants servis : l'OF devient disponible pour la production. Motif obligatoire s'il manque des composants.</summary>
+            <summary>Composants servis : l'OF devient disponible pour la production. Commentaire facultatif s'il manque des composants.</summary>
         </member>
         <member name="M:SopalTrace.Application.Services.MagasinService.AnnulerPreparationAsync(System.Guid)">
             <summary>Abandon d'une préparation en cours : une nouvelle pourra être ouverte pour l'OF.</summary>
@@ -3230,9 +3377,6 @@
             Composants servis par le magasin : les semi-finis (sauf le piston) n'y passent pas, ils arrivent de l'atelier qui
             les fabrique ; l'opérateur choisit leur OF dans le registre de traçabilité.
             </summary>
-        </member>
-        <member name="M:SopalTrace.Application.Services.MagasinService.QuantiteServie(System.Collections.Generic.IEnumerable{SopalTrace.Domain.Entities.MagPreparationOfLot},System.String)">
-            <summary>Somme des quantités des étiquettes scannées pour l'article (null si aucune n'en indique).</summary>
         </member>
         <member name="M:SopalTrace.Application.Services.Rapports.IGenerationDocumentService.GetSourcesAsync(System.String,System.String,System.String)">
             <summary>Documents consultables (qualité et exécution), avec le modèle qui met en forme chacun.</summary>
@@ -3274,7 +3418,10 @@
             <summary>Modèles des types, affectations et versions de formulaires : tout ce qu'il faut pour résoudre un modèle.</summary>
         </member>
         <member name="M:SopalTrace.Application.Services.Rapports.GenerationDocumentService.Etat(SopalTrace.Application.DTOs.Rapports.SourceDocumentDto)">
-            <summary>Disponible : son PDF peut être produit (modèle en place) ; sinon manquant, avec la raison.</summary>
+            <summary>
+            Document présent dans l'OF : disponible. Un modèle d'impression absent n'en fait pas un document manquant ; il
+            est signalé à l'impression (Modele null, MessageModeleManquant).
+            </summary>
         </member>
         <member name="M:SopalTrace.Application.Services.Rapports.GenerationDocumentService.FicheAsync(System.Guid)">
             <summary>Fiche que remplissent les opérateurs avec ce document, son formulaire et son modèle (null : aucune fiche).</summary>
@@ -3451,12 +3598,22 @@
             chaque composant préparé par le magasinier. La version augmente quand un lot change.
             </summary>
         </member>
-        <member name="M:SopalTrace.Application.Services.TracabiliteService.ConfirmerEquipeAsync(System.Guid,System.String,System.String)">
+        <member name="M:SopalTrace.Application.Services.TracabiliteService.ConfirmerEquipeAsync(System.Guid,System.String,System.String,System.Boolean)">
             <summary>
             L'équipe qui tient le poste confirme ses lots sur ce poste : sans ligne de sa part pour le poste, la
             dernière ligne valide est reprise à son nom (mêmes lots). Sa tâche « registre de traçabilité » du poste est
             faite ; le registre reste ouvert.
             </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Services.TracabiliteService.DemanderScanAsync(System.Guid,SopalTrace.Application.DTOs.Tracabilite.DemandeScanRequestDto,System.String)">
+            <summary>
+            L'opérateur demande au magasin de scanner des composants de la nomenclature encore absents : une demande par
+            article (une demande déjà en attente n'est pas dupliquée), e-mail aux magasiniers avec le lien vers l'OF.
+            Rien n'est bloqué : le registre reste utilisable en attendant.
+            </summary>
+        </member>
+        <member name="M:SopalTrace.Application.Services.TracabiliteService.NotifierMagasiniersAsync(System.String,System.Collections.Generic.List{SopalTrace.Application.DTOs.Tracabilite.ArticleNonScanneDto},System.String,System.String)">
+            <summary>L'e-mail n'est qu'un rappel (la demande est dans l'application) : un envoi en échec ne bloque rien.</summary>
         </member>
         <member name="M:SopalTrace.Application.Services.TracabiliteService.VerifierLotAsync(System.String,System.String,System.String,System.String)">
             <summary>
@@ -3469,6 +3626,9 @@
         </member>
         <member name="M:SopalTrace.Application.Services.TracabiliteService.VerifierPosteAsync(SopalTrace.Domain.Entities.ExecControleOf,SopalTrace.Domain.Entities.ExecControleOfSession,System.String)">
             <summary>Poste de l'OF démarré par l'équipe en production (elle n'enregistre des lots que pour ses postes).</summary>
+        </member>
+        <member name="M:SopalTrace.Application.Services.TracabiliteService.ArticlesNonScannesAsync(System.String,System.Collections.Generic.Dictionary{System.String,SopalTrace.Application.DTOs.Tracabilite.ComposantDisponibleDto})">
+            <summary>Composants servis par le magasin sans aucun lot scanné, avec leur demande éventuelle.</summary>
         </member>
         <member name="M:SopalTrace.Application.Services.TracabiliteService.LotsDisponiblesAsync(System.String)">
             <summary>Lots scannés par le magasinier pour l'OF, par article de composant.</summary>

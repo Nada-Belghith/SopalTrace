@@ -465,8 +465,10 @@ numero_of = sql("SELECT NumeroOF FROM Exec_ControleOF WHERE Id='" + ofc + "'")
 check("R traçabilité de l'OF refusée au superviseur qualité", call(SUP, 'GET', f'/rapports/tracabilite/{numero_of}')[0] == 403)
 st, r = call(jwt('22222', 'RESPONSABLE_QUALITE'), 'GET', f'/rapports/tracabilite/{numero_of}')
 cartes = (r.get('data') or {}).get('documents', []) if isinstance(r, dict) else []
-check("R traçabilité de l'OF : chaque document est disponible (avec le modèle en vigueur à sa création) ou manquant avec sa raison",
-      st == 200 and cartes and all((c.get('etat') == 'DISPONIBLE' and (c.get('modele') or not c.get('contratDisponible')))
+# Un document présent est disponible même sans modèle d'impression (signalé seulement à l'impression) ; manquant :
+# aucune fiche remplie, avec la raison.
+check("R traçabilité de l'OF : chaque document est disponible (modèle signalé à part) ou manquant avec sa raison",
+      st == 200 and cartes and all((c.get('etat') == 'DISPONIBLE' and (c.get('modele') or c.get('messageModeleManquant') or not c.get('contratDisponible')))
                                    or (c.get('etat') == 'MANQUANT' and c.get('raisonManquant'))
                                    for c in cartes), (st, [(c['typeCode'], c.get('etat'), c.get('raisonManquant')) for c in cartes]))
 check("R traçabilité de l'OF : seulement les fiches remplies, jamais les clôtures de poste ni un plan déjà représenté par ses fiches",

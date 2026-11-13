@@ -14,6 +14,8 @@ SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
 SET NOCOUNT ON;
 GO
+USE SopalTraceDB;
+GO
 
 IF COL_LENGTH('dbo.TypeSection', 'Libelle') < 300
    OR COLUMNPROPERTY(OBJECT_ID('dbo.TypeSection'), 'Libelle', 'AllowsNull') = 0
