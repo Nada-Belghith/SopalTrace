@@ -28,8 +28,8 @@ from configuration import BASE, DB, SECRET, SQLCMD, sql  # noqa: E402
 RACINE = ICI.parent.parent
 SCRIPTS_SQL = RACINE / 'SopalTrace.Infrastructure' / 'ScriptsSQL'
 # Production : 01 + 02 seulement. Les tests ajoutent la copie des tables Sage (03) et la démonstration (04).
-SCRIPTS = ['01_Create_SopalTraceDB.sql', '02_ReferenceData_SopalTraceDB.sql',
-           '03_SageMirrorData_SopalTraceDB.sql', '04_DemoData_SopalTraceDB.sql']
+SCRIPTS = ['1_Creation/01_Create_SopalTraceDB.sql', '2_Contenu/02_ReferenceData_SopalTraceDB.sql',
+           '3_Exemples/03_SageMirrorData_SopalTraceDB.sql', '3_Exemples/04_DemoData_SopalTraceDB.sql']
 CONFIGURATION = os.environ.get('E2E_CONFIGURATION', 'Debug')
 PORT = re.search(r':(\d+)/', BASE).group(1)
 
@@ -54,7 +54,7 @@ def recreer_base():
             source = (SCRIPTS_SQL / nom) if nom in SCRIPTS else (ICI / nom)
             texte = source.read_text(encoding='utf-8-sig')
             texte = re.sub(r'\bSopalTraceDB\b', DB, texte)
-            cible = Path(dossier) / nom
+            cible = Path(dossier) / source.name
             cible.write_text(texte, encoding='utf-8')
             os.chmod(cible, 0o644)
             base = 'master' if nom == SCRIPTS[0] else DB

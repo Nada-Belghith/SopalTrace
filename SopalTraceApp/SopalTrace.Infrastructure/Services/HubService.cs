@@ -244,6 +244,11 @@ public class HubService : IHubService
     }
 
 
+    public Task<EtatDocumentDto?> GetEtatAsync(Guid id) =>
+        _context.DocumentEntetes.AsNoTracking().Where(d => d.Id == id)
+            .Select(d => (EtatDocumentDto?)new EtatDocumentDto(d.TypeDocumentCode, d.Statut))
+            .FirstOrDefaultAsync();
+
     public async Task<bool> ChangerStatutModeleAsync(string category, Guid id, string statut)
     {
         category = category?.ToUpperInvariant() ?? "";

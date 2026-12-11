@@ -1,5 +1,8 @@
+using System.Net.Mail;
 using Microsoft.Extensions.Logging;
 using SopalTrace.Application.DTOs.Administration;
+using SopalTrace.Application.DTOs.Auth;
+using SopalTrace.Application.Helpers;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Application.Settings;
 using SopalTrace.Domain.Constants;
@@ -20,6 +23,7 @@ public class UserAdministrationService : IUserAdministrationService
     private const int TaillePageMax = 100;
     private const int LongueurMinimaleMotif = 5;
     private const int LongueurMaximaleCommentaire = 500;
+    private const int LongueurMaximaleEmail = 150;
 
     private readonly IUserRepository _userRepository;
     private readonly IUserAdministrationRepository _administrationRepository;
@@ -27,13 +31,14 @@ public class UserAdministrationService : IUserAdministrationService
     private readonly IUserSessionValidator _sessionValidator;
     private readonly ICurrentUserService _currentUser;
     private readonly IEmailService _emailService;
-    private readonly IErpService _erpService;
+    private readonly IEmployeRepository _employes;
+    private readonly IProtectionAcces _protection;
     private readonly AuthSettings _settings;
     private readonly ILogger<UserAdministrationService> _logger;
 
     public UserAdministrationService(IUserRepository userRepository, IUserAdministrationRepository administrationRepository,
         IJournalConnexionRepository journalRepository, IUserSessionValidator sessionValidator, ICurrentUserService currentUser,
-        IEmailService emailService, IErpService erpService, AuthSettings settings, ILogger<UserAdministrationService> logger)
+        IEmailService emailService, IEmployeRepository employes, IProtectionAcces protection, AuthSettings settings, ILogger<UserAdministrationService> logger)
     {
         _userRepository = userRepository;
         _administrationRepository = administrationRepository;
@@ -41,7 +46,8 @@ public class UserAdministrationService : IUserAdministrationService
         _sessionValidator = sessionValidator;
         _currentUser = currentUser;
         _emailService = emailService;
-        _erpService = erpService;
+        _employes = employes;
+        _protection = protection;
         _settings = settings;
         _logger = logger;
     }
@@ -52,6 +58,8 @@ public class UserAdministrationService : IUserAdministrationService
     {
         if (!string.IsNullOrEmpty(criteria.Status) && !AccountStatuses.All.Contains(criteria.Status))
             throw new RegleMetierException("Statut de compte inconnu.");
+        if (!string.IsNullOrEmpty(criteria.AuthMethod) && criteria.AuthMethod is not (MethodesConnexion.Windows or MethodesConnexion.Formulaire))
+            throw new RegleMetierException("Méthode de connexion inconnue.");
         (criteria.Page, criteria.PageSize) = Pagination(criteria.Page, criteria.PageSize);
         return _administrationRepository.SearchUsersAsync(criteria);
     }
@@ -68,7 +76,10 @@ public class UserAdministrationService : IUserAdministrationService
 
     // ───────────────────────────── Demandes d'accès ─────────────────────────────
 
-    /// <summary>Accorde l'accès (demande en attente, ou refus reconsidéré) : rôle attribué et lien d'activation envoyé.</summary>
+    /// <summary>
+    /// Accorde l'accès (demande en attente, ou refus reconsidéré) : rôle attribué, puis compte actif aussitôt s'il a un
+    /// compte Windows, sinon lien d'activation envoyé.
+    /// </summary>
     public async Task<InvitationResultDto> ApproveAsync(string matricule, ApproveAccessRequest request)
     {
         var user = await CompteCibleAsync(matricule);
@@ -82,14 +93,16 @@ public class UserAdministrationService : IUserAdministrationService
         var commentaire = Commentaire(request.Comment);
         var ancienStatut = user.AccountStatus;
 
-        user.RoleApp = role;
-        var jeton = Decider(user, AccountStates.Invited, commentaire, InvitationsCompte.Preparer);
+        InterdireSurSoiMeme(user, "traiter votre propre demande");
+        user.AttribuerRole(role);
+        var jeton = await OuvrirAccesAsync(user);
+        SignerDecision(user, commentaire);
 
         await _userRepository.UpdateUserAsync(user);
         await TracerAsync(user, "DEMANDE_APPROUVEE",
-            $"Rôle {role}{(ancienStatut == AccountStates.Rejected ? " (refus reconsidéré)" : "")}{(commentaire != null ? $" : {commentaire}" : "")}");
+            $"Profil {role.Code}{(ancienStatut == AccountStates.Rejected ? " (refus reconsidéré)" : "")}{(commentaire != null ? $" : {commentaire}" : "")}");
 
-        var envoye = await InvitationsCompte.EnvoyerAsync(user, jeton!, _settings, _emailService, _journalRepository, _logger);
+        var envoye = jeton != null && await InvitationsCompte.EnvoyerAsync(user, jeton, _settings, _emailService, _journalRepository, _logger);
         return new InvitationResultDto(await CompteAsync(matricule), envoye);
     }
 
@@ -101,11 +114,13 @@ public class UserAdministrationService : IUserAdministrationService
             throw new RegleMetierException($"Le motif du refus est obligatoire ({LongueurMinimaleMotif} caractères minimum) : il est communiqué à l'employé.");
 
         var user = await CompteCibleAsync(matricule);
-        Decider(user, AccountStates.Rejected, motif, null);
+        InterdireSurSoiMeme(user, "traiter votre propre demande");
+        user.PasserA(AccountStates.Rejected);
+        SignerDecision(user, motif);
 
         await _userRepository.UpdateUserAsync(user);
         await TracerAsync(user, "DEMANDE_REFUSEE", motif);
-        await InvitationsCompte.EssayerAsync(() => _emailService.SendAccessRequestRejectedEmailAsync(user.Email, user.NomComplet, motif),
+        await InvitationsCompte.EssayerAsync(() => _emailService.SendAccessRequestRejectedEmailAsync(user.Email!, user.NomComplet, motif),
             user.Matricule, "refus de la demande", _journalRepository, _logger);
         return await CompteAsync(matricule);
     }
@@ -119,39 +134,38 @@ public class UserAdministrationService : IUserAdministrationService
                 ? "Ce compte est déjà activé : l'utilisateur peut utiliser « Mot de passe oublié »."
                 : $"Aucune invitation à renvoyer : le compte est « {AccountStates.Libelle(user.AccountStatus)} ».");
 
-        var jeton = InvitationsCompte.Preparer(user, _settings, DateTime.Now);
+        var jeton = await OuvrirAccesAsync(user);
         await _userRepository.UpdateUserAsync(user);
-        await TracerAsync(user, "INVITATION_RENVOYEE", "");
+        await TracerAsync(user, "INVITATION_RENVOYEE", jeton == null ? "Compte Windows connu de l'ERP : compte actif sans lien" : "");
 
-        var envoye = await InvitationsCompte.EnvoyerAsync(user, jeton, _settings, _emailService, _journalRepository, _logger);
+        var envoye = jeton != null && await InvitationsCompte.EnvoyerAsync(user, jeton, _settings, _emailService, _journalRepository, _logger);
         return new InvitationResultDto(await CompteAsync(matricule), envoye);
     }
 
     // ───────────────────────────── Comptes ─────────────────────────────
 
     /// <summary>Rôle d'un compte auquel l'accès a déjà été accordé ; une demande se traite par Approuver.</summary>
-    public async Task<UserAccountDto> ChangeRoleAsync(string matricule, string role)
+    public async Task<UserAccountDto> ChangeRoleAsync(string matricule, string codeRole)
     {
         var user = await CompteCibleAsync(matricule);
-        role = (role ?? "").Trim().ToUpperInvariant();
+        codeRole = (codeRole ?? "").Trim().ToUpperInvariant();
         if (!AccountStates.RoleObligatoire(user.AccountStatus))
-            throw new RegleMetierException("Cette demande n'est pas encore acceptée : choisissez le rôle en l'approuvant.");
-        if (user.RoleApp == role) return await CompteAsync(matricule);
+            throw new RegleMetierException("Cette demande n'est pas encore acceptée : choisissez le profil en l'approuvant.");
+        if (user.RoleApp == codeRole) return await CompteAsync(matricule);
 
-        role = await RoleActifAsync(role);
-        InterdireSurSoiMeme(user, "modifier votre propre rôle");
-        if (user.RoleApp == RolesApp.Admin)
-            await GarderUnAdministrateurAsync(user, "retirer le rôle administrateur");
+        var role = await RoleActifAsync(codeRole);
+        InterdireSurSoiMeme(user, "modifier votre propre profil");
+        await _protection.GarderUnGestionnaireAsync(user, role.Code, "changer son profil");
 
         var ancienRole = user.RoleApp;
-        user.RoleApp = role;
+        user.AttribuerRole(role);
         await SessionsUtilisateur.FermerAsync(user, _userRepository, _sessionValidator);
-        await TracerAsync(user, "ROLE_MODIFIE", $"{ancienRole} -> {role}");
+        await TracerAsync(user, "ROLE_MODIFIE", $"{ancienRole} -> {role.Code}");
         return await CompteAsync(matricule);
     }
 
     /// <summary>
-    /// Désactivation (compte actif ou invité) ou réactivation : ACTIVE si le mot de passe est déjà défini,
+    /// Désactivation (compte actif ou invité) ou réactivation : ACTIVE si un mot de passe ou un compte Windows existe,
     /// sinon nouvelle invitation (EmailSent indique si le lien est parti).
     /// </summary>
     public async Task<InvitationResultDto> SetDisabledAsync(string matricule, bool isDisabled)
@@ -164,8 +178,7 @@ public class UserAdministrationService : IUserAdministrationService
         if (isDisabled)
         {
             InterdireSurSoiMeme(user, "désactiver votre propre compte");
-            if (user.RoleApp == RolesApp.Admin)
-                await GarderUnAdministrateurAsync(user, "désactiver ce compte administrateur");
+            await _protection.GarderUnGestionnaireAsync(user, null, "désactiver ce compte");
             user.PasserA(AccountStates.Disabled);
             user.ActivationTokenHash = null;
             user.ActivationTokenExpiresAt = null;
@@ -176,7 +189,7 @@ public class UserAdministrationService : IUserAdministrationService
         }
         else
         {
-            jeton = InvitationsCompte.Preparer(user, _settings, DateTime.Now);
+            jeton = await OuvrirAccesAsync(user);
         }
 
         await SessionsUtilisateur.FermerAsync(user, _userRepository, _sessionValidator);
@@ -205,6 +218,61 @@ public class UserAdministrationService : IUserAdministrationService
         return await CompteAsync(matricule);
     }
 
+    /// <summary>
+    /// Accès donné depuis la liste des utilisateurs à un employé qui n'a pas encore de compte : l'administrateur choisit
+    /// seulement le rôle, l'identité et la méthode de connexion viennent de l'annuaire.
+    /// </summary>
+    public async Task<InvitationResultDto> CreateAccountAsync(string matricule, CreateAccountRequest request)
+    {
+        var role = await RoleActifAsync(request.Role);
+        var employe = await EmployeSansCompteAsync(matricule);
+
+        var user = UtilisateursApp.Pour(employe, DateTime.Now);
+        user.AttribuerRole(role);
+        var jeton = await OuvrirAccesAsync(user);
+        SignerDecision(user, "Accès donné par l'administrateur");
+
+        // Un rôle pré-attribué à cet employé est consommé : le rôle choisi ici le remplace.
+        var preattribution = await _userRepository.GetPreassignedRoleAsync(employe.Matricule);
+        if (!await _userRepository.TryAddUserAsync(user, preattribution))
+            throw new RegleMetierException($"Un compte existe déjà pour le matricule {employe.Matricule}.");
+
+        await TracerAsync(user, "COMPTE_CREE", $"Profil {role.Code}, {(user.CompteWindows != null ? $"compte Windows {user.CompteWindows}" : "connexion par formulaire")}");
+        var envoye = jeton != null && await InvitationsCompte.EnvoyerAsync(user, jeton, _settings, _emailService, _journalRepository, _logger);
+        return new InvitationResultDto(await CompteAsync(user.Matricule), envoye);
+    }
+
+    /// <summary>
+    /// Ouvre l'accès selon l'annuaire. Compte Windows : actif aussitôt, sans mot de passe (null). Sinon : lien d'activation
+    /// à envoyer (jeton renvoyé), ce qui exige une adresse e-mail personnelle.
+    /// </summary>
+    private async Task<string?> OuvrirAccesAsync(UtilisateursApp user)
+    {
+        if (user.CompteWindows == null)
+        {
+            if (string.IsNullOrWhiteSpace(user.Email))
+                throw new RegleMetierException($"L'ERP ne connaît ni compte Windows ni adresse e-mail pour {user.NomComplet} : sans l'un des deux, cet employé ne peut pas se connecter.");
+            // Celui qui lit une boîte partagée pourrait activer le compte d'un autre.
+            if (await _employes.EstEmailPartageAsync(user.Email))
+                throw new RegleMetierException($"L'adresse {user.Email} est partagée par plusieurs employés dans l'ERP : le lien d'activation ne peut pas y être envoyé.");
+        }
+
+        var jeton = InvitationsCompte.Preparer(user, _settings, DateTime.Now);
+        if (user.CompteWindows == null) return jeton;
+        InvitationsCompte.ActiverParWindows(user);
+        return null;
+    }
+
+    private async Task<Employe> EmployeSansCompteAsync(string? matricule)
+    {
+        matricule = (matricule ?? "").Trim();
+        var employe = await _employes.GetActifAsync(matricule)
+            ?? throw new RegleMetierException($"Le matricule {matricule} n'existe pas ou n'est pas actif dans l'ERP.");
+        if (await _userRepository.GetUserByMatriculeAsync(employe.Matricule) != null)
+            throw new RegleMetierException($"Un compte existe déjà pour le matricule {employe.Matricule} : modifiez son profil ou traitez sa demande dans la liste des utilisateurs.");
+        return employe;
+    }
+
     // ───────────────────────────── Rôles pré-attribués ─────────────────────────────
 
     public Task<List<PreassignedRoleDto>> GetPreassignedRolesAsync() => _administrationRepository.GetPreassignedRolesAsync();
@@ -213,18 +281,12 @@ public class UserAdministrationService : IUserAdministrationService
     /// Rôle choisi avant l'inscription : quand l'employé fera sa demande (matricule et e-mail de l'ERP),
     /// il recevra directement son lien d'activation.
     /// </summary>
-    public async Task<PreassignedRoleDto> SetPreassignedRoleAsync(string matricule, string role)
+    public async Task<PreassignedRoleDto> SetPreassignedRoleAsync(string matricule, string codeRole)
     {
-        matricule = (matricule ?? "").Trim();
-        var employe = await _erpService.GetEmployeByMatriculeAsync(matricule);
-        if (employe == null || !employe.EstActif)
-            throw new RegleMetierException($"Le matricule {matricule} n'existe pas ou n'est pas actif dans l'ERP.");
-        if (await _userRepository.GetUserByMatriculeAsync(employe.Matricule) != null)
-            throw new RegleMetierException($"Un compte existe déjà pour {employe.Matricule} : modifiez son rôle ou traitez sa demande dans la liste des comptes.");
-
-        role = await RoleActifAsync(role);
-        await _administrationRepository.SavePreassignedRoleAsync(employe.Matricule, role, _currentUser.MatriculeRequis);
-        await TracerMatriculeAsync(employe.Matricule, "ROLE_PREATTRIBUE", $"Rôle {role}");
+        var employe = await EmployeSansCompteAsync(matricule);
+        var role = await RoleActifAsync(codeRole);
+        await _administrationRepository.SavePreassignedRoleAsync(employe.Id, role.Id, _currentUser.MatriculeRequis);
+        await TracerMatriculeAsync(employe.Matricule, "ROLE_PREATTRIBUE", $"Profil {role.Code}");
         return await _administrationRepository.GetPreassignedRoleDtoAsync(employe.Matricule)
             ?? throw new RessourceIntrouvableException($"Pré-attribution introuvable pour {employe.Matricule}.");
     }
@@ -232,33 +294,26 @@ public class UserAdministrationService : IUserAdministrationService
     public async Task DeletePreassignedRoleAsync(string matricule)
     {
         if (!await _administrationRepository.DeletePreassignedRoleAsync(matricule))
-            throw new RessourceIntrouvableException($"Aucun rôle pré-attribué pour le matricule {matricule}.");
+            throw new RessourceIntrouvableException($"Aucun profil pré-attribué pour le matricule {matricule}.");
         await TracerMatriculeAsync(matricule, "PREATTRIBUTION_SUPPRIMEE", "");
     }
 
     // ───────────────────────────── Règles ─────────────────────────────
 
-    /// <summary>Décision sur une demande : transition contrôlée, administrateur et date tracés sur le compte.</summary>
-    private string? Decider(UtilisateursApp user, string nouveauStatut, string? commentaire,
-        Func<UtilisateursApp, AuthSettings, DateTime, string>? preparer)
+    /// <summary>Décision sur un accès : administrateur, date et commentaire tracés sur le compte.</summary>
+    private void SignerDecision(UtilisateursApp user, string? commentaire)
     {
-        InterdireSurSoiMeme(user, "traiter votre propre demande");
-        var maintenant = DateTime.Now;
-        string? jeton = null;
-        if (preparer != null) jeton = preparer(user, _settings, maintenant);
-        else user.PasserA(nouveauStatut);
-
         user.ReviewedBy = _currentUser.MatriculeRequis;
-        user.ReviewedAt = maintenant;
+        user.ReviewedAt = DateTime.Now;
         user.ReviewComment = commentaire;
-        return jeton;
     }
 
-    private async Task<string> RoleActifAsync(string? role)
+    private async Task<AppRole> RoleActifAsync(string? code)
     {
-        role = (role ?? "").Trim().ToUpperInvariant();
-        if (role.Length == 0 || !await _administrationRepository.IsActiveRoleAsync(role))
-            throw new RegleMetierException($"Le rôle « {role} » n'existe pas ou n'est plus actif.");
+        code = (code ?? "").Trim().ToUpperInvariant();
+        var role = (code.Length == 0 ? null : await _userRepository.GetActiveRoleAsync(code))
+            ?? throw new RegleMetierException($"Le profil « {code} » n'existe pas ou n'est plus actif.");
+        await _protection.VerifierPorteeAsync(role.Code, role.Label);
         return role;
     }
 
@@ -269,9 +324,14 @@ public class UserAdministrationService : IUserAdministrationService
         return t.Length <= LongueurMaximaleCommentaire ? t : t[..LongueurMaximaleCommentaire];
     }
 
-    private async Task<UtilisateursApp> CompteCibleAsync(string matricule) =>
-        await _userRepository.GetUserByMatriculeAsync(matricule)
-        ?? throw new RessourceIntrouvableException($"Aucun compte pour le matricule {matricule}.");
+    /// <summary>Compte sur lequel l'utilisateur connecté veut agir : toute action passe par ici.</summary>
+    private async Task<UtilisateursApp> CompteCibleAsync(string matricule)
+    {
+        var user = await _userRepository.GetUserByMatriculeAsync(matricule)
+            ?? throw new RessourceIntrouvableException($"Aucun compte pour le matricule {matricule}.");
+        if (user.Role != null) await _protection.VerifierPorteeAsync(user.Role.Code, user.Role.Label);
+        return user;
+    }
 
     private async Task<UserAccountDto> CompteAsync(string matricule) =>
         await _administrationRepository.GetUserAccountAsync(matricule)
@@ -282,13 +342,6 @@ public class UserAdministrationService : IUserAdministrationService
     {
         if (string.Equals(user.Matricule, _currentUser.MatriculeRequis, StringComparison.OrdinalIgnoreCase))
             throw new RegleMetierException($"Vous ne pouvez pas {action}.");
-    }
-
-    /// <summary>L'application doit toujours garder au moins un administrateur utilisable.</summary>
-    private async Task GarderUnAdministrateurAsync(UtilisateursApp user, string action)
-    {
-        if (user.AccountStatus == AccountStates.Active && await _administrationRepository.CountUsableAdminsAsync() <= 1)
-            throw new RegleMetierException($"Impossible de {action} : c'est le dernier administrateur.");
     }
 
     private Task TracerAsync(UtilisateursApp user, string action, string details) => TracerMatriculeAsync(user.Matricule, action, details);

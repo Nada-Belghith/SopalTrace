@@ -21,5 +21,5 @@ public partial class ExecRcPosteBilan
 
     public virtual ExecControleDocumentStatut ExecControleDocumentStatut { get; set; } = null!;
 
-    public virtual Autili? MatriculeOperateurNavigation { get; set; }
+    public virtual Employe? MatriculeOperateurNavigation { get; set; }
 }

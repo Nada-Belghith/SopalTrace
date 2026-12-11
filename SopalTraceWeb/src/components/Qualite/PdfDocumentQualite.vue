@@ -10,6 +10,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useAppToast } from '@/composables/useAppToast'
 import ActionsDocument from '@/components/Qualite/ActionsDocument.vue'
 import LienRattacherModele from '@/components/Qualite/LienRattacherModele.vue'
+import { DROITS } from '@/constants/droits'
+import { useDroitsStore } from '@/stores/droitsStore'
 import rapportsService, { imprimerPdf, ouvrirPdf, telechargerBlob } from '@/services/rapportsService'
 
 const props = defineProps({
@@ -17,6 +19,8 @@ const props = defineProps({
 })
 
 const toast = useAppToast()
+const droitsStore = useDroitsStore()
+const peutImprimer = computed(() => droitsStore.peut(DROITS.tracabilite.imprimer))
 const etat = ref(null)
 const historique = ref(false)
 
@@ -105,7 +109,7 @@ defineExpose({ recharger: charger })
           <LienRattacherModele :source="fiche" />
         </template>
       </div>
-      <div v-if="fiche.modele" class="flex flex-wrap gap-2">
+      <div v-if="fiche.modele && peutImprimer" class="flex flex-wrap gap-2">
         <button type="button" :disabled="!!actionFiche" @click="voirFiche"
                 class="min-h-[40px] px-3 rounded-lg text-sm font-bold flex items-center gap-2 cursor-pointer bg-slate-800 hover:bg-slate-900 text-white border-0 disabled:opacity-50">
           <i class="pi" :class="actionFiche === 'pdf' ? 'pi-spin pi-spinner' : 'pi-eye'"></i> Fiche vierge
@@ -136,7 +140,7 @@ defineExpose({ recharger: charger })
             <span v-if="i === 0" class="ml-1 px-1.5 rounded bg-emerald-100 text-emerald-700 font-semibold">le plus récent</span>
             <template v-if="g.demandeParNom || g.demandePar"> · demandé par {{ g.demandeParNom || g.demandePar }}</template>
           </span>
-          <button type="button" @click="ouvrir(g)" class="p-0 bg-transparent border-0 text-blue-700 font-semibold cursor-pointer">PDF</button>
+          <button v-if="peutImprimer" type="button" @click="ouvrir(g)" class="p-0 bg-transparent border-0 text-blue-700 font-semibold cursor-pointer">PDF</button>
         </li>
       </ul>
     </div>

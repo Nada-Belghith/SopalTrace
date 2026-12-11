@@ -21,6 +21,9 @@ public interface IUserAdministrationService
     Task<UserAccountDto> UnlockAsync(string matricule);
     Task<UserAccountDto> RevokeSessionsAsync(string matricule);
 
+    /// <summary>Donne accès à un employé sans compte : actif aussitôt avec un compte Windows, sinon invité par e-mail.</summary>
+    Task<InvitationResultDto> CreateAccountAsync(string matricule, CreateAccountRequest request);
+
     // Rôles pré-attribués (avant l'inscription de l'employé)
     Task<List<PreassignedRoleDto>> GetPreassignedRolesAsync();
     Task<PreassignedRoleDto> SetPreassignedRoleAsync(string matricule, string role);

@@ -40,11 +40,11 @@ public partial class ReportTemplateVersion
 
     public virtual ICollection<GeneratedDocument> GeneratedDocuments { get; set; } = new List<GeneratedDocument>();
 
-    public virtual Autili? PublishedByNavigation { get; set; }
+    public virtual Employe? PublishedByNavigation { get; set; }
 
     public virtual ICollection<ReportTemplateAssignment> ReportTemplateAssignments { get; set; } = new List<ReportTemplateAssignment>();
 
     public virtual ReportTemplate ReportTemplateCodeNavigation { get; set; } = null!;
 
-    public virtual Autili? UploadedByNavigation { get; set; }
+    public virtual Employe? UploadedByNavigation { get; set; }
 }

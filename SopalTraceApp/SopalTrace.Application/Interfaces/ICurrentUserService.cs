@@ -6,6 +6,9 @@ public interface ICurrentUserService
     string? Matricule { get; }
     string? NomComplet { get; }
 
+    /// <summary>Code de son rôle dans SopalTrace.</summary>
+    string? Role { get; }
+
     /// <summary>Matricule de l'utilisateur authentifié ; lève une exception s'il est absent.</summary>
     string MatriculeRequis { get; }
 }

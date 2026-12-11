@@ -23,9 +23,17 @@ internal static class InvitationsCompte
         return jeton;
     }
 
+    /// <summary>Le compte Windows suffit pour se connecter : compte actif, lien d'activation sans objet.</summary>
+    public static void ActiverParWindows(UtilisateursApp user)
+    {
+        user.PasserA(AccountStates.Active);
+        user.ActivationTokenHash = null;
+        user.ActivationTokenExpiresAt = null;
+    }
+
     public static Task<bool> EnvoyerAsync(UtilisateursApp user, string jeton, AuthSettings settings, IEmailService email,
         IJournalConnexionRepository journal, ILogger logger)
-        => EssayerAsync(() => email.SendAccountInvitationEmailAsync(user.Email, user.NomComplet, settings.ActivationLink(jeton),
+        => EssayerAsync(() => email.SendAccountInvitationEmailAsync(user.Email!, user.NomComplet, settings.ActivationLink(jeton),
                 user.ActivationTokenExpiresAt!.Value),
             user.Matricule, "lien d'activation", journal, logger);
 

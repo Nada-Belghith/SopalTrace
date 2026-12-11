@@ -19,5 +19,5 @@ public partial class ExecPieceType
 
     public virtual ExecControleOf ExecControleOf { get; set; } = null!;
 
-    public virtual Autili MatriculeOperateurNavigation { get; set; } = null!;
+    public virtual Employe MatriculeOperateurNavigation { get; set; } = null!;
 }

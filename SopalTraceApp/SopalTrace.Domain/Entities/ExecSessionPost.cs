@@ -23,7 +23,7 @@ public partial class ExecSessionPost
 
     public string? EndedBy { get; set; }
 
-    public virtual Autili? EndedByNavigation { get; set; }
+    public virtual Employe? EndedByNavigation { get; set; }
 
     public virtual ExecControleOf ExecControleOf { get; set; } = null!;
 
@@ -31,5 +31,5 @@ public partial class ExecSessionPost
 
     public virtual ExecControleOfSession Session { get; set; } = null!;
 
-    public virtual Autili? StartedByNavigation { get; set; }
+    public virtual Employe? StartedByNavigation { get; set; }
 }

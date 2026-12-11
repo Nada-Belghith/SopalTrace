@@ -2,6 +2,7 @@ import { ref, computed, watch } from 'vue';
 import { useOperateurStore } from '@/stores/execution/operateurStore';
 import { useAuthStore } from '@/stores/authStore';
 import operateurService from '@/services/operateurService';
+import { adresseApi, enTetesAuthentification } from '@/services/modeConnexion';
 
 export function useOfControls(dependencies) {
   const { toast, router, route, chargerOfs } = dependencies;
@@ -126,7 +127,7 @@ export function useOfControls(dependencies) {
   watch(showLeaveModal, (newVal) => operateurStore.isPollingPaused = newVal);
 
   const handleNavigation = (to) => {
-    if (!authStore.token) return true; // Contourner si déconnexion en cours
+    if (!authStore.user) return true; // Contourner si déconnexion en cours
     if (activeOfContext.value && activeOfContext.value.id && activeOfContext.value.statut === 'EN_COURS') {
       if (to.path !== route.path || !to.query.execution) {
         nextRouteOrQuery.value = to;
@@ -185,16 +186,16 @@ export function useOfControls(dependencies) {
 
   const handleUnload = (e) => {
     if (activeOfContext.value && activeOfContext.value.id && activeOfContext.value.statut === 'EN_COURS') {
-      const apiUrl = import.meta.env.VITE_API_URL || '/api';
-      const url = `${apiUrl}/Operateur/of/${activeOfContext.value.id}/pause`;
+      const url = `${adresseApi()}/Operateur/of/${activeOfContext.value.id}/pause`;
       
       fetch(url, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${authStore.token}`,
+          ...enTetesAuthentification(),
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ raison: "Fermeture inattendue de l'application" }),
+        credentials: 'include',
         keepalive: true
       }).catch(() => {});
     }

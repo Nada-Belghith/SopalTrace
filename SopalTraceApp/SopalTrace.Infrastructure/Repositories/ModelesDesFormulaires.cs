@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Sopal.Audit;
 using SopalTrace.Application.Helpers;
 using SopalTrace.Application.Rapports;
 using SopalTrace.Domain.Constants;
@@ -76,15 +77,22 @@ internal static class ModelesDesFormulaires
     }
 
     /// <summary>Une ligne remplacée (nouveau code, nouvelle version) transmet sa demande en attente à la nouvelle ligne.</summary>
-    public static Task DeplacerDemandesAsync(SopalTraceDbContext context, Guid ancienId, Guid nouveauId) =>
-        context.ReportTemplateRequests.Where(r => r.FormId == ancienId && r.Status == DemandesModele.EnAttente)
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.FormId, nouveauId));
+    public static Task DeplacerDemandesAsync(SopalTraceDbContext context, Guid ancienId, Guid nouveauId)
+    {
+        var demandes = EnAttente(context, ancienId);
+        return context.EcrireAvecAuditAsync(demandes, () => demandes.ExecuteUpdateAsync(s => s.SetProperty(r => r.FormId, nouveauId)));
+    }
 
     /// <summary>Demande en attente devenue sans objet (la structure a encore changé) : annulée, gardée dans l'historique.</summary>
-    public static Task AnnulerDemandesAsync(SopalTraceDbContext context, Guid formulaireId, string? matricule) =>
-        context.ReportTemplateRequests.Where(r => r.FormId == formulaireId && r.Status == DemandesModele.EnAttente)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Status, DemandesModele.Annulee)
-                .SetProperty(r => r.HandledBy, matricule)
-                .SetProperty(r => r.HandledAt, DateTime.Now));
+    public static Task AnnulerDemandesAsync(SopalTraceDbContext context, Guid formulaireId, string? matricule)
+    {
+        var demandes = EnAttente(context, formulaireId);
+        return context.EcrireAvecAuditAsync(demandes, () => demandes.ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.Status, DemandesModele.Annulee)
+            .SetProperty(r => r.HandledBy, matricule)
+            .SetProperty(r => r.HandledAt, DateTime.Now)));
+    }
+
+    private static IQueryable<ReportTemplateRequest> EnAttente(SopalTraceDbContext context, Guid formulaireId) =>
+        context.ReportTemplateRequests.Where(r => r.FormId == formulaireId && r.Status == DemandesModele.EnAttente);
 }

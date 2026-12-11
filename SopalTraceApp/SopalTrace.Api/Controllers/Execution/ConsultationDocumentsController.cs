@@ -1,7 +1,7 @@
 using System;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Application.Interfaces.Execution;
 using SopalTrace.Application.Rapports.Execution;
@@ -17,7 +17,7 @@ namespace SopalTrace.Api.Controllers.Execution;
 /// </summary>
 [Route("api/consultation")]
 [ApiController]
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+[Autoriser(Droits.Execution.Operer, Droits.Tracabilite.DocumentsRemplis, Droits.Tracabilite.DossierOf)]
 public class ConsultationDocumentsController : ControllerBase
 {
     private readonly IDonneesExecutionRepository _donnees;

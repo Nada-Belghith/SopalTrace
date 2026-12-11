@@ -14,6 +14,7 @@ import 'remixicon/fonts/remixicon.css'
 
 // --- Import Tailwind ---
 import './assets/main.css' 
+import './assets/x3.css'
 
 const app = createApp(App)
 

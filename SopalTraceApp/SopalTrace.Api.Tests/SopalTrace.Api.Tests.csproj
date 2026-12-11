@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Compile Include="..\SopalTrace.Application.Tests\Services\RowVersionEnMemoire.cs" Link="RowVersionEnMemoire.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Les tests lisent les droits dans les scripts SQL eux-mêmes : ce qui est vérifié est ce qui sera installé. -->
+    <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\2_Contenu\02_ReferenceData_SopalTraceDB.sql" Link="Droits\02.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-12_DroitsParRole.sql" Link="Droits\parRole.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-13_DroitsParAction.sql" Link="Droits\parAction.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-14_GestionDesRoles.sql" Link="Droits\gestionRoles.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-16_Journaux.sql" Link="Droits\journaux.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Autorisation\acces-par-route.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SopalTrace.Api\SopalTrace.Api.csproj" />
+  </ItemGroup>
+
+</Project>

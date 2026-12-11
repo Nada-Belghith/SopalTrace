@@ -20,9 +20,11 @@ public partial class SopalTraceDbContext : DbContext
 
     public virtual DbSet<Atextra> Atextras { get; set; }
 
-    public virtual DbSet<AuditLog> AuditLogs { get; set; }
+    public virtual DbSet<Module> Modules { get; set; }
 
-    public virtual DbSet<Autili> Autilis { get; set; }
+    public virtual DbSet<Droit> Droits { get; set; }
+
+    public virtual DbSet<RoleDroit> RoleDroits { get; set; }
 
     public virtual DbSet<BomdNomenclature> BomdNomenclatures { get; set; }
 
@@ -45,6 +47,8 @@ public partial class SopalTraceDbContext : DbContext
     public virtual DbSet<DocumentVerifMachineFamille> DocumentVerifMachineFamilles { get; set; }
 
     public virtual DbSet<DocumentVerifMachineMatricePiece> DocumentVerifMachineMatricePieces { get; set; }
+
+    public virtual DbSet<Employe> Employes { get; set; }
 
     public virtual DbSet<ExecControleDocumentStatut> ExecControleDocumentStatuts { get; set; }
 
@@ -216,9 +220,11 @@ public partial class SopalTraceDbContext : DbContext
 
         modelBuilder.Entity<AppRole>(entity =>
         {
-            entity.HasKey(e => e.Code).HasName("PK__AppRole__A25C5AA63A814868");
+            entity.HasKey(e => e.Id).HasName("PK_AppRole");
 
             entity.ToTable("AppRole", tb => tb.HasTrigger("trg_no_del_AppRole"));
+
+            entity.HasIndex(e => e.Code, "UQ_AppRole_Code").IsUnique();
 
             entity.Property(e => e.Code)
                 .HasMaxLength(50)
@@ -297,62 +303,6 @@ public partial class SopalTraceDbContext : DbContext
                 .HasMaxLength(255)
                 .IsUnicode(false)
                 .HasColumnName("TEXTE_0");
-        });
-
-        modelBuilder.Entity<AuditLog>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__AuditLog__3214EC07742F3D1F");
-
-            entity.ToTable("AuditLog", tb => tb.HasTrigger("TR_AuditLog_AppendOnly"));
-
-            entity.HasIndex(e => new { e.TableName, e.EntityId, e.OccurredAt }, "IX_AuditLog_Entity");
-
-            entity.Property(e => e.Action)
-                .HasMaxLength(10)
-                .IsUnicode(false);
-            entity.Property(e => e.EntityId)
-                .HasMaxLength(100)
-                .IsUnicode(false);
-            entity.Property(e => e.OccurredAt)
-                .HasPrecision(3)
-                .HasDefaultValueSql("(sysdatetime())");
-            entity.Property(e => e.TableName)
-                .HasMaxLength(128)
-                .IsUnicode(false);
-            entity.Property(e => e.UserMatricule)
-                .HasMaxLength(20)
-                .IsUnicode(false);
-
-            entity.HasOne(d => d.UserMatriculeNavigation).WithMany(p => p.AuditLogs)
-                .HasForeignKey(d => d.UserMatricule)
-                .HasConstraintName("FK__AuditLog__UserMa__56E8E7AB");
-        });
-
-        modelBuilder.Entity<Autili>(entity =>
-        {
-            entity.HasKey(e => e.Usr0).HasName("PK__AUTILIS__0812AE69EFB0368E");
-
-            entity.ToTable("AUTILIS");
-
-            entity.Property(e => e.Usr0)
-                .HasMaxLength(20)
-                .IsUnicode(false)
-                .HasColumnName("USR_0");
-            entity.Property(e => e.Addeml0)
-                .HasMaxLength(150)
-                .IsUnicode(false)
-                .HasColumnName("ADDEML_0");
-            entity.Property(e => e.Codmet0)
-                .HasMaxLength(20)
-                .IsUnicode(false)
-                .HasColumnName("CODMET_0");
-            entity.Property(e => e.Enaflg0)
-                .HasDefaultValue(1)
-                .HasColumnName("ENAFLG_0");
-            entity.Property(e => e.Intusr0)
-                .HasMaxLength(100)
-                .IsUnicode(false)
-                .HasColumnName("INTUSR_0");
         });
 
         modelBuilder.Entity<BomdNomenclature>(entity =>
@@ -497,6 +447,7 @@ public partial class SopalTraceDbContext : DbContext
                 .IsUnicode(false);
 
             entity.HasOne(d => d.CreeParNavigation).WithMany(p => p.DocumentEnteteCreeParNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.CreePar)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK__Document___CreeP__5B78929E");
@@ -518,6 +469,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Document___Machi__61316BF4");
 
             entity.HasOne(d => d.ModifieParNavigation).WithMany(p => p.DocumentEnteteModifieParNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.ModifiePar)
                 .HasConstraintName("FK__Document___Modif__5D60DB10");
 
@@ -749,6 +701,34 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Document___RoleV__27C3E46E");
         });
 
+        modelBuilder.Entity<Employe>(entity =>
+        {
+            entity.ToTable("Employe");
+
+            entity.HasIndex(e => e.Matricule, "UQ_Employe_Matricule").IsUnique();
+
+            entity.HasIndex(e => e.CompteWindows, "UX_Employe_CompteWindows")
+                .IsUnique()
+                .HasFilter("([CompteWindows] IS NOT NULL)");
+
+            entity.Property(e => e.Actif).HasDefaultValue(true);
+            entity.Property(e => e.CompteWindows)
+                .HasMaxLength(256)
+                .IsUnicode(false);
+            entity.Property(e => e.Email)
+                .HasMaxLength(150)
+                .IsUnicode(false);
+            entity.Property(e => e.Matricule)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+            entity.Property(e => e.Nom)
+                .HasMaxLength(100)
+                .IsUnicode(false);
+            entity.Property(e => e.RoleMetier)
+                .HasMaxLength(100)
+                .IsUnicode(false);
+        });
+
         modelBuilder.Entity<ExecControleDocumentStatut>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Exec_Con__3214EC07EB494AD1");
@@ -814,6 +794,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Exec_Cont__Machi__78D3EB5B");
 
             entity.HasOne(d => d.MatriculeOperateurNavigation).WithMany(p => p.ExecControleDocumentStatuts)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeOperateur)
                 .HasConstraintName("FK__Exec_Cont__Matri__7F80E8EA");
 
@@ -896,6 +877,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Exec_Cont__ExecC__2E3BD7D3");
 
             entity.HasOne(d => d.MatriculeOperateurNavigation).WithMany(p => p.ExecControleLigneReponses)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeOperateur)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK__Exec_Cont__Matri__33008CF0");
@@ -1080,6 +1062,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Exec_Cont__ExecC__0EC32C7A");
 
             entity.HasOne(d => d.MatriculeApprobateurNavigation).WithMany(p => p.ExecControleTranches)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeApprobateur)
                 .HasConstraintName("FK__Exec_Cont__Matri__10AB74EC");
 
@@ -1149,6 +1132,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Exec_Piec__ExecC__08162EEB");
 
             entity.HasOne(d => d.MatriculeOperateurNavigation).WithMany(p => p.ExecPieceTypes)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeOperateur)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK__Exec_Piec__Matri__0AF29B96");
@@ -1279,6 +1263,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Exec_RC_P__ExecC__6E2152BE");
 
             entity.HasOne(d => d.MatriculeOperateurNavigation).WithMany(p => p.ExecRcPosteBilans)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeOperateur)
                 .HasConstraintName("FK__Exec_RC_P__Matri__70FDBF69");
         });
@@ -1313,6 +1298,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK_ExecRcPosteReponse_Statut");
 
             entity.HasOne(d => d.MatriculeOperateurNavigation).WithMany(p => p.ExecRcPosteReponses)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeOperateur)
                 .HasConstraintName("FK__Exec_RC_P__Matri__68687968");
         });
@@ -1356,6 +1342,7 @@ public partial class SopalTraceDbContext : DbContext
                 .IsUnicode(false);
 
             entity.HasOne(d => d.CancelledByNavigation).WithMany(p => p.ExecRegistreTracabiliteCancelledByNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.CancelledBy)
                 .HasConstraintName("FK__ExecRegis__Cance__7993056A");
 
@@ -1369,6 +1356,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK_ExecRegistreTracabilite_ExecControleOf");
 
             entity.HasOne(d => d.MatriculeOperateurNavigation).WithMany(p => p.ExecRegistreTracabiliteMatriculeOperateurNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeOperateur)
                 .HasConstraintName("FK__ExecRegis__Matri__789EE131");
 
@@ -1436,6 +1424,7 @@ public partial class SopalTraceDbContext : DbContext
                 .IsUnicode(false);
 
             entity.HasOne(d => d.EndedByNavigation).WithMany(p => p.ExecSessionPostEndedByNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.EndedBy)
                 .HasConstraintName("FK__Exec_Sess__Ended__6E565CE8");
 
@@ -1455,6 +1444,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Exec_Sess__Sessi__6991A7CB");
 
             entity.HasOne(d => d.StartedByNavigation).WithMany(p => p.ExecSessionPostStartedByNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.StartedBy)
                 .HasConstraintName("FK__Exec_Sess__Start__6D6238AF");
         });
@@ -1489,6 +1479,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK_ExecVerifMachineReponse_Statut");
 
             entity.HasOne(d => d.MatriculeOperateurNavigation).WithMany(p => p.ExecVerifMachineReponses)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeOperateur)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK__Exec_Veri__Matri__5FD33367");
@@ -1557,6 +1548,7 @@ public partial class SopalTraceDbContext : DbContext
                 .IsUnicode(false);
 
             entity.HasOne(d => d.ChangedByNavigation).WithMany(p => p.FormCodeChanges)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.ChangedBy)
                 .HasConstraintName("FK__FormCodeC__Chang__2CBDA3B5");
 
@@ -1642,6 +1634,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Generated__Repor__379037E3");
 
             entity.HasOne(d => d.RequestedByNavigation).WithMany(p => p.GeneratedDocuments)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.RequestedBy)
                 .HasConstraintName("FK__Generated__Reque__39788055");
         });
@@ -1679,6 +1672,9 @@ public partial class SopalTraceDbContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__JournalC__3214EC07F2CCC5E9");
 
+            entity.Property(e => e.AdresseIp)
+                .HasMaxLength(45)
+                .IsUnicode(false);
             entity.Property(e => e.Id).HasDefaultValueSql("(newsequentialid())");
             entity.Property(e => e.Action)
                 .HasMaxLength(50)
@@ -1767,6 +1763,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasDefaultValue("EN_COURS");
 
             entity.HasOne(d => d.MatriculeMagasinierNavigation).WithMany(p => p.MagExpeditionBls)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeMagasinier)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK__Mag_Exped__Matri__3CBF0154");
@@ -1833,6 +1830,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasDefaultValue("EN_COURS");
 
             entity.HasOne(d => d.MatriculeMagasinierNavigation).WithMany(p => p.MagPreparationOfs)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.MatriculeMagasinier)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK__Mag_Prepa__Matri__2E70E1FD");
@@ -2161,34 +2159,75 @@ public partial class SopalTraceDbContext : DbContext
                     });
         });
 
+        modelBuilder.Entity<Module>(entity =>
+        {
+            entity.ToTable("Module", tb => tb.HasTrigger("trg_no_del_Module"));
+
+            entity.HasIndex(e => e.Code, "UQ_Module_Code").IsUnique();
+
+            entity.Property(e => e.Code)
+                .HasMaxLength(40)
+                .IsUnicode(false);
+            entity.Property(e => e.Libelle).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<Droit>(entity =>
+        {
+            entity.ToTable("Droit", tb => tb.HasTrigger("trg_no_del_Droit"));
+
+            entity.HasIndex(e => e.Code, "UQ_Droit_Code").IsUnique();
+
+            entity.Property(e => e.Code)
+                .HasMaxLength(60)
+                .IsUnicode(false);
+            entity.Property(e => e.Libelle).HasMaxLength(200);
+
+            entity.HasOne(d => d.Module).WithMany(p => p.Droits)
+                .HasForeignKey(d => d.ModuleId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Droit_Module");
+        });
+
+        modelBuilder.Entity<RoleDroit>(entity =>
+        {
+            entity.HasKey(e => new { e.RoleId, e.DroitId });
+
+            entity.ToTable("RoleDroit");
+
+            entity.HasOne(d => d.Role).WithMany(p => p.RoleDroits)
+                .HasForeignKey(d => d.RoleId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RoleDroit_Role");
+
+            entity.HasOne(d => d.Droit).WithMany(p => p.RoleDroits)
+                .HasForeignKey(d => d.DroitId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RoleDroit_Droit");
+        });
+
         modelBuilder.Entity<PreassignedRole>(entity =>
         {
-            entity.HasKey(e => e.Matricule).HasName("PK__Preassig__0FB9FB42B96A0382");
+            entity.HasKey(e => e.EmployeId);
 
             entity.ToTable("PreassignedRole");
 
-            entity.Property(e => e.Matricule)
-                .HasMaxLength(20)
-                .IsUnicode(false);
+            entity.Property(e => e.EmployeId).ValueGeneratedNever();
             entity.Property(e => e.AssignedAt)
                 .HasPrecision(3)
                 .HasDefaultValueSql("(sysdatetime())");
             entity.Property(e => e.AssignedBy)
                 .HasMaxLength(20)
                 .IsUnicode(false);
-            entity.Property(e => e.RoleCode)
-                .HasMaxLength(50)
-                .IsUnicode(false);
 
-            entity.HasOne(d => d.MatriculeNavigation).WithOne(p => p.PreassignedRole)
-                .HasForeignKey<PreassignedRole>(d => d.Matricule)
+            entity.HasOne(d => d.Employe).WithOne(p => p.PreassignedRole)
+                .HasForeignKey<PreassignedRole>(d => d.EmployeId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Preassign__Matri__45BE5BA9");
+                .HasConstraintName("FK_PreassignedRole_Employe");
 
-            entity.HasOne(d => d.RoleCodeNavigation).WithMany(p => p.PreassignedRoles)
-                .HasForeignKey(d => d.RoleCode)
+            entity.HasOne(d => d.Role).WithMany(p => p.PreassignedRoles)
+                .HasForeignKey(d => d.RoleId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Preassign__RoleC__46B27FE2");
+                .HasConstraintName("FK_PreassignedRole_Role");
         });
 
         modelBuilder.Entity<ProduitFini>(entity =>
@@ -2328,6 +2367,7 @@ public partial class SopalTraceDbContext : DbContext
             entity.Property(e => e.VersionGroupId).HasDefaultValueSql("(newid())");
 
             entity.HasOne(d => d.CreeParNavigation).WithMany(p => p.RefFormulaireCreeParNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.CreePar)
                 .HasConstraintName("FK__Ref_Formu__CreeP__1E6F845E");
 
@@ -2340,6 +2380,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__Ref_Formu__Machi__24285DB4");
 
             entity.HasOne(d => d.ModifieParNavigation).WithMany(p => p.RefFormulaireModifieParNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.ModifiePar)
                 .HasConstraintName("FK__Ref_Formu__Modif__1F63A897");
 
@@ -2583,6 +2624,7 @@ public partial class SopalTraceDbContext : DbContext
                 .IsUnicode(false);
 
             entity.HasOne(d => d.AssignedByNavigation).WithMany(p => p.ReportTemplateAssignments)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.AssignedBy)
                 .HasConstraintName("FK__ReportTem__Assig__2EFAF1E2");
 
@@ -2613,8 +2655,8 @@ public partial class SopalTraceDbContext : DbContext
 
             entity.HasOne(d => d.Form).WithMany().HasForeignKey(d => d.FormId);
             entity.HasOne(d => d.Assignment).WithMany().HasForeignKey(d => d.AssignmentId);
-            entity.HasOne<Autili>().WithMany().HasForeignKey(d => d.RequestedBy);
-            entity.HasOne<Autili>().WithMany().HasForeignKey(d => d.HandledBy);
+            entity.HasOne<Employe>().WithMany().HasPrincipalKey(p => p.Matricule).HasForeignKey(d => d.RequestedBy);
+            entity.HasOne<Employe>().WithMany().HasPrincipalKey(p => p.Matricule).HasForeignKey(d => d.HandledBy);
         });
 
         modelBuilder.Entity<ReportTemplateInitialForm>(entity =>
@@ -2679,6 +2721,7 @@ public partial class SopalTraceDbContext : DbContext
                 .IsUnicode(false);
 
             entity.HasOne(d => d.PublishedByNavigation).WithMany(p => p.ReportTemplateVersionPublishedByNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.PublishedBy)
                 .HasConstraintName("FK__ReportTem__Publi__284DF453");
 
@@ -2688,6 +2731,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK__ReportTem__Repor__22951AFD");
 
             entity.HasOne(d => d.UploadedByNavigation).WithMany(p => p.ReportTemplateVersionUploadedByNavigations)
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.UploadedBy)
                 .HasConstraintName("FK__ReportTem__Uploa__2665ABE1");
         });
@@ -2817,6 +2861,7 @@ public partial class SopalTraceDbContext : DbContext
                 .IsUnicode(false);
 
             entity.HasOne(d => d.UploadRoleNavigation).WithMany()
+                .HasPrincipalKey(p => p.Code)
                 .HasForeignKey(d => d.UploadRole)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_ExternalDocumentType_UploadRole");
@@ -2926,6 +2971,7 @@ public partial class SopalTraceDbContext : DbContext
                 .HasConstraintName("FK_ExternalDocument_Type");
 
             entity.HasOne(d => d.UploadedByNavigation).WithMany()
+                .HasPrincipalKey(p => p.Matricule)
                 .HasForeignKey(d => d.UploadedBy)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_ExternalDocument_UploadedBy");
@@ -3039,11 +3085,7 @@ public partial class SopalTraceDbContext : DbContext
 
             entity.ToTable("UtilisateursApp");
 
-            entity.HasIndex(e => e.Matricule, "IX_UtilisateursApp_Matricule");
-
-            entity.HasIndex(e => e.Matricule, "UQ__Utilisat__0FB9FB4331B49C64").IsUnique();
-
-            entity.HasIndex(e => e.Email, "UQ__Utilisat__A9D10534E047F408").IsUnique();
+            entity.HasIndex(e => e.EmployeId, "UQ_UtilisateursApp_Employe").IsUnique();
 
             entity.HasIndex(e => e.ActivationTokenHash, "UX_UtilisateursApp_ActivationTokenHash")
                 .IsUnique()
@@ -3067,21 +3109,9 @@ public partial class SopalTraceDbContext : DbContext
                 .HasDefaultValueSql("(sysdatetime())");
             entity.Property(e => e.DateDerniereConnexion).HasPrecision(3);
             entity.Property(e => e.DateExpirationCode).HasPrecision(3);
-            entity.Property(e => e.Email)
-                .HasMaxLength(150)
-                .IsUnicode(false);
-            entity.Property(e => e.IntituleMetier)
-                .HasMaxLength(100)
-                .IsUnicode(false);
             entity.Property(e => e.LockoutEndsAt).HasPrecision(3);
-            entity.Property(e => e.Matricule)
-                .HasMaxLength(20)
-                .IsUnicode(false);
             entity.Property(e => e.MotDePasseHash)
                 .HasMaxLength(255)
-                .IsUnicode(false);
-            entity.Property(e => e.NomComplet)
-                .HasMaxLength(100)
                 .IsUnicode(false);
             entity.Property(e => e.ReviewComment)
                 .HasMaxLength(500)
@@ -3090,19 +3120,20 @@ public partial class SopalTraceDbContext : DbContext
             entity.Property(e => e.ReviewedBy)
                 .HasMaxLength(20)
                 .IsUnicode(false);
-            entity.Property(e => e.RoleApp)
-                .HasMaxLength(50)
-                .IsUnicode(false);
             entity.Property(e => e.SecurityStamp).HasDefaultValueSql("(newid())");
 
-            entity.HasOne(d => d.MatriculeNavigation).WithOne(p => p.UtilisateursApp)
-                .HasForeignKey<UtilisateursApp>(d => d.Matricule)
+            entity.HasOne(d => d.Employe).WithOne(p => p.UtilisateursApp)
+                .HasForeignKey<UtilisateursApp>(d => d.EmployeId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK__Utilisate__Matri__3A4CA8FD");
+                .HasConstraintName("FK_UtilisateursApp_Employe");
 
-            entity.HasOne(d => d.RoleAppNavigation).WithMany(p => p.UtilisateursApps)
-                .HasForeignKey(d => d.RoleApp)
-                .HasConstraintName("FK__Utilisate__RoleA__3B40CD36");
+            entity.HasOne(d => d.Role).WithMany(p => p.UtilisateursApps)
+                .HasForeignKey(d => d.RoleId)
+                .HasConstraintName("FK_UtilisateursApp_Role");
+
+            // Le rôle et l'employé accompagnent toujours le compte : jetons, règles et droits en dépendent.
+            entity.Navigation(d => d.Role).AutoInclude();
+            entity.Navigation(d => d.Employe).AutoInclude();
         });
         modelBuilder.HasSequence("CreationOrderSequence");
 

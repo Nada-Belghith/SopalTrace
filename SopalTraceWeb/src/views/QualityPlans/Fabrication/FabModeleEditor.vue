@@ -11,7 +11,7 @@
         :version="isArchiveEditing ? version + 1 : version"
         :statut="isArchiveEditing ? 'BROUILLON' : statut"
         :is-restoring="isLoading"
-        :show-restaurer-btn="!isArchiveEditing && !hasActiveVersion"
+        :show-restaurer-btn="droitsStore.peut(DROITS.modelesFabrication.modifier) && !isArchiveEditing && !hasActiveVersion"
         @restaurer="handleEditorSubmit"
       >
         <template #actions>
@@ -139,6 +139,8 @@ import { useToast } from 'primevue/usetoast';
 
 import { useFabModeleStore } from '@/stores/fabModeleStore';
 import { useReferentielStore } from '@/stores/referentielStore';
+import { useDroitsStore } from '@/stores/droitsStore';
+import { DROITS } from '@/constants/droits';
 import { useDirtyChecking } from '@/composables/useDirtyChecking';
 import { createModeleSnapshot } from '@/utils/modelMapper';
 import { useActivePlanConfirmation } from '@/composables/useActivePlanConfirmation';
@@ -161,6 +163,7 @@ import ColumnConfigurator from '@/components/Shared/ColumnConfigurator.vue';
 import ConfirmDialog from 'primevue/confirmdialog';
 
 const store = useFabModeleStore();
+const droitsStore = useDroitsStore();
 const refStore = useReferentielStore();
 const toast = useToast();
 const route = useRoute();

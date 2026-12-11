@@ -1,5 +1,5 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.DTOs.Execution;
 using SopalTrace.Application.Interfaces.Execution;
 using System;
@@ -11,7 +11,7 @@ using SopalTrace.Domain.Constants;
 
 namespace SopalTrace.Api.Controllers.Execution
 {
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Execution.Operer, Droits.Tracabilite.DocumentsRemplis)]
     [ApiController]
     [Route("api/exec/encf")]
     public class ExecEncfController : ControllerBase
@@ -39,6 +39,7 @@ namespace SopalTrace.Api.Controllers.Execution
             return Ok(await _execEncfService.GetOrCreateExecEncfByOfAsync(numeroOf, posteCode, User.GetMatricule()));
         }
 
+        [Autoriser(Droits.Execution.Operer)]
         [HttpPost]
         public async Task<IActionResult> Save([FromBody] ExecEncfDto dto)
         {

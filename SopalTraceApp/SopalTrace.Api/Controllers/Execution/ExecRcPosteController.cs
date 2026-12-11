@@ -1,8 +1,8 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Api.Extensions;
 using SopalTrace.Application.DTOs.Execution;
 using SopalTrace.Application.Interfaces;
@@ -12,7 +12,7 @@ namespace SopalTrace.API.Controllers.Execution
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur)]
+    [Autoriser(Droits.Execution.Operer)]
     public class ExecRcPosteController : ControllerBase
     {
         private readonly IExecRcPosteService _execRcPosteService;

@@ -1,0 +1,331 @@
+{
+  "ADMIN": [
+    {
+      "libelle": "Administration",
+      "icone": "pi pi-shield",
+      "entrees": [
+        {
+          "libelle": "Tableau de bord",
+          "icone": "pi pi-chart-line",
+          "to": "/dev/admin-dashboard"
+        },
+        {
+          "libelle": "Utilisateurs",
+          "icone": "pi pi-users",
+          "to": "/dev/habilitations"
+        },
+        {
+          "libelle": "Profils et droits",
+          "icone": "pi pi-lock",
+          "to": "/dev/roles-droits"
+        },
+        {
+          "libelle": "Journal des modifications",
+          "icone": "pi pi-history",
+          "to": "/dev/journal-modifications"
+        },
+        {
+          "libelle": "Journal des connexions",
+          "icone": "pi pi-sign-in",
+          "to": "/dev/journal-connexions"
+        }
+      ]
+    },
+    {
+      "libelle": "Fabrication",
+      "icone": "pi pi-cog",
+      "entrees": [
+        {
+          "libelle": "Tous les modèles",
+          "icone": "pi pi-cog",
+          "to": "/dev/fab/modeles"
+        },
+        {
+          "libelle": "Nouveau modèle",
+          "icone": "pi pi-plus",
+          "to": "/dev/fab/nouveau?mode=fabrication"
+        },
+        {
+          "libelle": "Tous les plans par article",
+          "icone": "pi pi-list",
+          "to": "/dev/hub-plans"
+        },
+        {
+          "libelle": "Nouveau plan par article",
+          "icone": "pi pi-plus",
+          "to": "/dev/fab/plans/nouveau"
+        },
+        {
+          "libelle": "Tous les plans spécifiques",
+          "icone": "pi pi-list",
+          "to": "/dev/hub-structures"
+        },
+        {
+          "libelle": "Nouveau plan de contrôle en cours de fabrication",
+          "icone": "pi pi-plus",
+          "to": "/dev/fab/specifique"
+        }
+      ]
+    },
+    {
+      "libelle": "Documents",
+      "icone": "pi pi-th-large",
+      "entrees": [
+        {
+          "libelle": "Modèles Excel",
+          "icone": "pi pi-file-excel",
+          "to": "/qualite/modeles-documents"
+        },
+        {
+          "libelle": "Tableau de bord des documents",
+          "icone": "pi pi-chart-line",
+          "to": "/superviseur/dashboard"
+        },
+        {
+          "libelle": "Tous les documents",
+          "icone": "pi pi-th-large",
+          "to": "/dev/hub"
+        },
+        {
+          "libelle": "Nouveau : en cours d'assemblage",
+          "icone": "pi pi-plus",
+          "to": "/dev/ass/nouveau"
+        },
+        {
+          "libelle": "Nouveau : contrôle produit fini",
+          "icone": "pi pi-plus",
+          "to": "/dev/produit-fini/nouveau"
+        },
+        {
+          "libelle": "Nouveau : vérification machine",
+          "icone": "pi pi-plus",
+          "to": "/dev/verif-machine/nouveau"
+        },
+        {
+          "libelle": "Nouveau : échantillonnage",
+          "icone": "pi pi-plus",
+          "to": "/dev/echantillonnage/nouveau"
+        },
+        {
+          "libelle": "Nouveau : résultat contrôle poste",
+          "icone": "pi pi-plus",
+          "to": "/dev/resultat-controle/nouveau"
+        },
+        {
+          "libelle": "Formulaires",
+          "icone": "pi pi-file",
+          "to": "/qualite/formulaires"
+        }
+      ]
+    },
+    {
+      "libelle": "Production",
+      "icone": "pi pi-box",
+      "entrees": [
+        {
+          "libelle": "OF de prod semi-fini",
+          "icone": "pi pi-cog",
+          "to": "/operateur/of-semi-fini"
+        },
+        {
+          "libelle": "OF de prod fini",
+          "icone": "pi pi-box",
+          "to": "/operateur/of-fini"
+        },
+        {
+          "libelle": "Matière première",
+          "icone": "pi pi-box",
+          "to": "/magasinier/scan-of"
+        },
+        {
+          "libelle": "Expédition produits finis",
+          "icone": "pi pi-truck",
+          "to": "/magasinier/scan-bl"
+        }
+      ]
+    },
+    {
+      "libelle": "Traçabilité",
+      "icone": "pi pi-sitemap",
+      "entrees": [
+        {
+          "libelle": "Traçabilité par OF",
+          "icone": "pi pi-sitemap",
+          "to": "/qualite/tracabilite"
+        },
+        {
+          "libelle": "Déposer un document",
+          "icone": "pi pi-upload",
+          "to": "/documents-externes/depot"
+        }
+      ]
+    }
+  ],
+  "SUPERVISEUR_QUALITE": [
+    {
+      "libelle": "Tableau de bord",
+      "icone": "pi pi-chart-line",
+      "to": "/superviseur/dashboard"
+    },
+    {
+      "libelle": "Plans spécifiques",
+      "icone": "pi pi-list",
+      "entrees": [
+        {
+          "libelle": "Tous les plans spécifiques",
+          "icone": "pi pi-list",
+          "to": "/dev/hub-structures"
+        },
+        {
+          "libelle": "Nouveau plan de contrôle en cours de fabrication",
+          "icone": "pi pi-plus",
+          "to": "/dev/fab/specifique"
+        }
+      ]
+    },
+    {
+      "libelle": "Documents génériques",
+      "icone": "pi pi-th-large",
+      "entrees": [
+        {
+          "libelle": "Tous les documents",
+          "icone": "pi pi-th-large",
+          "to": "/dev/hub"
+        },
+        {
+          "libelle": "Nouveau : en cours d'assemblage",
+          "icone": "pi pi-plus",
+          "to": "/dev/ass/nouveau"
+        },
+        {
+          "libelle": "Nouveau : contrôle produit fini",
+          "icone": "pi pi-plus",
+          "to": "/dev/produit-fini/nouveau"
+        },
+        {
+          "libelle": "Nouveau : vérification machine",
+          "icone": "pi pi-plus",
+          "to": "/dev/verif-machine/nouveau"
+        },
+        {
+          "libelle": "Nouveau : échantillonnage",
+          "icone": "pi pi-plus",
+          "to": "/dev/echantillonnage/nouveau"
+        },
+        {
+          "libelle": "Nouveau : résultat contrôle poste",
+          "icone": "pi pi-plus",
+          "to": "/dev/resultat-controle/nouveau"
+        }
+      ]
+    },
+    {
+      "libelle": "Formulaires",
+      "icone": "pi pi-file",
+      "to": "/qualite/formulaires"
+    }
+  ],
+  "RESPONSABLE_DI": [
+    {
+      "libelle": "Tableau de bord",
+      "icone": "pi pi-chart-line",
+      "to": "/superviseur/dashboard"
+    },
+    {
+      "libelle": "Modèles de fabrication",
+      "icone": "pi pi-cog",
+      "entrees": [
+        {
+          "libelle": "Tous les modèles",
+          "icone": "pi pi-cog",
+          "to": "/dev/fab/modeles"
+        },
+        {
+          "libelle": "Nouveau modèle",
+          "icone": "pi pi-plus",
+          "to": "/dev/fab/nouveau?mode=fabrication"
+        }
+      ]
+    },
+    {
+      "libelle": "Plans par article",
+      "icone": "pi pi-list",
+      "entrees": [
+        {
+          "libelle": "Tous les plans par article",
+          "icone": "pi pi-list",
+          "to": "/dev/hub-plans"
+        },
+        {
+          "libelle": "Nouveau plan par article",
+          "icone": "pi pi-plus",
+          "to": "/dev/fab/plans/nouveau"
+        }
+      ]
+    },
+    {
+      "libelle": "Documents génériques",
+      "icone": "pi pi-th-large",
+      "to": "/dev/hub"
+    }
+  ],
+  "RESPONSABLE_QUALITE": [
+    {
+      "libelle": "Traçabilité par OF",
+      "icone": "pi pi-sitemap",
+      "to": "/qualite/tracabilite"
+    }
+  ],
+  "OPERATEUR": [
+    {
+      "libelle": "OF de prod semi-fini",
+      "icone": "pi pi-cog",
+      "to": "/operateur/of-semi-fini"
+    },
+    {
+      "libelle": "OF de prod fini",
+      "icone": "pi pi-box",
+      "to": "/operateur/of-fini"
+    }
+  ],
+  "MAGASINIER": [
+    {
+      "libelle": "Matière première",
+      "icone": "pi pi-box",
+      "to": "/magasinier/scan-of"
+    },
+    {
+      "libelle": "Expédition produits finis",
+      "icone": "pi pi-truck",
+      "to": "/magasinier/scan-bl"
+    }
+  ],
+  "SERVICE_ACHATS": [
+    {
+      "libelle": "Déposer un document",
+      "icone": "pi pi-upload",
+      "to": "/documents-externes/depot"
+    }
+  ],
+  "SERVICE_COMMERCIAL": [
+    {
+      "libelle": "Déposer un document",
+      "icone": "pi pi-upload",
+      "to": "/documents-externes/depot"
+    }
+  ],
+  "SERVICE_QUALITE": [
+    {
+      "libelle": "Déposer un document",
+      "icone": "pi pi-upload",
+      "to": "/documents-externes/depot"
+    }
+  ],
+  "SERVICE_DI": [
+    {
+      "libelle": "Déposer un document",
+      "icone": "pi pi-upload",
+      "to": "/documents-externes/depot"
+    }
+  ]
+}

@@ -87,7 +87,7 @@ public class ModeleRapportRepository : IModeleRapportRepository
                 VersionFormulaire = a.Form != null ? a.Form.Version : null,
                 Commentaire = a.Comment,
                 AffectePar = a.AssignedBy,
-                AffecteParNom = a.AssignedByNavigation != null ? a.AssignedByNavigation.Intusr0 : null,
+                AffecteParNom = a.AssignedByNavigation != null ? a.AssignedByNavigation.Nom : null,
                 AffecteLe = a.AssignedAt
             })
             .ToListAsync();
@@ -143,8 +143,8 @@ public class ModeleRapportRepository : IModeleRapportRepository
                 Nature = r.Form.RoleNavigation != null ? r.Form.RoleNavigation.Nature : "",
                 r.Form.FamilleProduitFiniCode, r.Form.PosteCode, r.Form.MachineCode, r.Form.NatureArticleCode, r.Form.TypeRobinetCode,
                 r.Origin, r.Reason, r.VersionChange, r.Status, r.RequestedBy, r.RequestedAt, r.HandledBy, r.HandledAt,
-                DemandeParNom = _context.Autilis.Where(u => u.Usr0 == r.RequestedBy).Select(u => u.Intusr0).FirstOrDefault(),
-                TraiteParNom = _context.Autilis.Where(u => u.Usr0 == r.HandledBy).Select(u => u.Intusr0).FirstOrDefault(),
+                DemandeParNom = _context.Employes.Where(u => u.Matricule == r.RequestedBy).Select(u => u.Nom).FirstOrDefault(),
+                TraiteParNom = _context.Employes.Where(u => u.Matricule == r.HandledBy).Select(u => u.Nom).FirstOrDefault(),
                 VersionId = r.Assignment != null ? (Guid?)r.Assignment.ReportTemplateVersionId : null,
                 Numero = r.Assignment != null ? (int?)r.Assignment.ReportTemplateVersion.VersionNumber : null,
                 NomModele = r.Assignment != null ? r.Assignment.ReportTemplateVersion.Name : null
@@ -277,10 +277,10 @@ public class ModeleRapportRepository : IModeleRapportRepository
             v.ValidationWarnings,
             v.ContentSha256,
             v.UploadedBy,
-            EnvoyeParNom = v.UploadedByNavigation != null ? v.UploadedByNavigation.Intusr0 : null,
+            EnvoyeParNom = v.UploadedByNavigation != null ? v.UploadedByNavigation.Nom : null,
             v.UploadedAt,
             v.PublishedBy,
-            PublieParNom = v.PublishedByNavigation != null ? v.PublishedByNavigation.Intusr0 : null,
+            PublieParNom = v.PublishedByNavigation != null ? v.PublishedByNavigation.Nom : null,
             v.PublishedAt
         })
         .ToListAsync())

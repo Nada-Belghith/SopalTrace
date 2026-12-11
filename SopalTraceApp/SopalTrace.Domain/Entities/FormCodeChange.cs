@@ -15,7 +15,7 @@ public partial class FormCodeChange
 
     public DateTime ChangedAt { get; set; }
 
-    public virtual Autili? ChangedByNavigation { get; set; }
+    public virtual Employe? ChangedByNavigation { get; set; }
 
     public virtual RefFormulaire NewForm { get; set; } = null!;
 

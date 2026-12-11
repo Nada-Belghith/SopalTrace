@@ -18,6 +18,8 @@ public class CurrentUserService : ICurrentUserService
 
     public string? NomComplet => _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Name)?.Value;
 
+    public string? Role => _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Role)?.Value;
+
     public string MatriculeRequis =>
         string.IsNullOrEmpty(Matricule) ? throw new InvalidTokenException() : Matricule;
 }

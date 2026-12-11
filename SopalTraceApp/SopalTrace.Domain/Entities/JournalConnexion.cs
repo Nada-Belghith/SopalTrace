@@ -14,4 +14,6 @@ public partial class JournalConnexion
     public string? Details { get; set; }
 
     public DateTime? DateAction { get; set; }
+
+    public string? AdresseIp { get; set; }
 }

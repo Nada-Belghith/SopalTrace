@@ -13,6 +13,7 @@
           iconColorClass="text-blue-500"
           :is-read-only="isReadOnly"
           :statut="plan?.statut"
+          :show-restaurer-btn="!!plan && peutModifier(plan)"
           :is-restoring="isVersioningSaving"
           @restaurer="onEditorSubmit"
         >
@@ -205,6 +206,7 @@ import { messageImportExcel } from '@/utils/importExcelResultat'
   import { usePlanMapper } from '@/composables/usePlanMapper';
   import { usePlanActions } from '@/composables/usePlanActions';
   import { useDraftRecovery } from '@/composables/useDraftRecovery';
+  import { useActionsDocument } from '@/composables/useActionsDocument';
   import { useReferentielStore } from '@/stores/referentielStore';
 
   const route = useRoute();
@@ -214,6 +216,7 @@ import { messageImportExcel } from '@/utils/importExcelResultat'
   const { confirmArchivagePlanActif } = useActivePlanConfirmation();
   const { interceptCreation } = useDraftRecovery(fabPlanService, confirm, toast, router, '/dev/fab/plans/editer');
   const store = useFabModeleStore();
+  const { peutModifier, peutSupprimer } = useActionsDocument('PLAN_FAB');
   const refStore = useReferentielStore();
 
   const wizard = usePlanWizard();
@@ -410,7 +413,8 @@ import { messageImportExcel } from '@/utils/importExcelResultat'
   });
 
   const onEditorCancel = () => {
-    if (plan.value?.statut !== 'BROUILLON') {
+    // Sans le droit de supprimer, le brouillon est gardé.
+    if (plan.value?.statut !== 'BROUILLON' || !peutSupprimer(plan.value)) {
       isExitingEditor.value = true;
       router.push('/dev/hub-plans');
       return;

@@ -39,7 +39,7 @@ public partial class RefFormulaire
 
     public long CreationOrder { get; set; }
 
-    public virtual Autili? CreeParNavigation { get; set; }
+    public virtual Employe? CreeParNavigation { get; set; }
 
     public virtual DocumentEntete? DocumentEntete { get; set; }
 
@@ -53,7 +53,7 @@ public partial class RefFormulaire
 
     public virtual Machine? MachineCodeNavigation { get; set; }
 
-    public virtual Autili? ModifieParNavigation { get; set; }
+    public virtual Employe? ModifieParNavigation { get; set; }
 
     public virtual NatureArticle? NatureArticleCodeNavigation { get; set; }
 

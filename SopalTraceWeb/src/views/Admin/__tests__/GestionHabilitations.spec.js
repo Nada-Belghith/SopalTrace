@@ -16,149 +16,269 @@ vi.mock('@/services/adminService', () => ({
     reject: vi.fn(),
     resendInvitation: vi.fn(),
     changeRole: vi.fn(),
+    createAccount: vi.fn(),
     setDisabled: vi.fn(),
     unlock: vi.fn(),
     revokeSessions: vi.fn(),
-    getPreassignedRoles: vi.fn(),
     setPreassignedRole: vi.fn(),
     deletePreassignedRole: vi.fn(),
     getConnectionLog: vi.fn()
   }
 }))
 
+import { confirmer } from '@/composables/useConfirmation'
 import adminService from '@/services/adminService'
+import { DROITS } from '@/constants/droits'
 import { useAuthStore } from '@/stores/authStore'
+import { useDroitsStore } from '@/stores/droitsStore'
 import GestionHabilitations from '../GestionHabilitations.vue'
 
 const compte = (matricule, nom, status, extra = {}) => ({
   matricule, fullName: nom, email: `${matricule}@sopal.tn`, role: 'OPERATEUR', roleLabel: 'Opérateur',
   jobTitle: null, status, createdAt: '2026-10-01T08:00:00', lastLoginAt: null, lockoutEndsAt: null, activeSessions: 0,
-  invitationExpiresAt: null, reviewedBy: null, reviewedAt: null, reviewComment: null, ...extra
+  invitationExpiresAt: null, reviewedBy: null, reviewedAt: null, reviewComment: null,
+  windowsAccount: null, authMethod: 'FORM', hasPassword: true, erpActive: true, ...extra
 })
+const SANS_ROLE = { role: null, roleLabel: null }
 
-const monter = () => mount(GestionHabilitations, { global: { plugins: [PrimeVue, ToastService] } })
-const bouton = (wrapper, texte) => wrapper.findAll('button').find(b => b.text().includes(texte))
+const monter = async () => {
+  const wrapper = mount(GestionHabilitations, { global: { plugins: [PrimeVue, ToastService], stubs: { RouterLink: true } } })
+  await flushPromises()
+  return wrapper
+}
+const ligne = (wrapper, matricule) => wrapper.findAll('[data-test="ligne"]').find(l => l.text().includes(matricule))
+const ouvrir = async (wrapper, matricule) => {
+  await ligne(wrapper, matricule).trigger('click')
+  await flushPromises()
+}
+const el = (wrapper, nom) => wrapper.find(`[data-test="${nom}"]`)
+const enregistrer = async (wrapper) => {
+  await wrapper.find('[data-test="action-principale"]').trigger('click')
+  await flushPromises()
+}
 
-describe('GestionHabilitations', () => {
+describe('Utilisateurs (GestionHabilitations)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setActivePinia(createPinia())
     useAuthStore().user = { matricule: '66666', role: 'ADMIN' }
-    adminService.getRoles.mockResolvedValue([{ code: 'OPERATEUR', label: 'Opérateur' }, { code: 'MAGASINIER', label: 'Magasinier' }])
-    adminService.getDashboard.mockResolvedValue({
-      activeAccounts: 3, pendingApprovalAccounts: 1, invitedAccounts: 1, rejectedAccounts: 0, lockedAccounts: 1, disabledAccounts: 0
-    })
+    useDroitsStore().codes = Object.values(DROITS.utilisateurs)
+    confirmer.mockResolvedValue({ confirme: true, valeur: null })
+    adminService.getRoles.mockResolvedValue([
+      { code: 'ADMIN', label: 'Administrateur' }, { code: 'OPERATEUR', label: 'Opérateur' }, { code: 'MAGASINIER', label: 'Magasinier' }
+    ])
+    adminService.getDashboard.mockResolvedValue({ pendingApprovalAccounts: 1 })
     adminService.searchUsers.mockResolvedValue({
       items: [
-        compte('77777', 'Nouvel Employé', 'PENDING_APPROVAL', { role: null, roleLabel: null, jobTitle: 'Technicien' }),
+        compte('77777', 'Nouvel Employé', 'PENDING_APPROVAL', { ...SANS_ROLE, jobTitle: 'Technicien' }),
+        compte('11111', 'Employé Sans Accès', 'NO_ACCOUNT', { ...SANS_ROLE, hasPassword: false }),
+        compte('11112', 'Employé Sans Email', 'NO_ACCOUNT', { ...SANS_ROLE, email: null, hasPassword: false }),
         compte('55555', 'Opérateur Test', 'ACTIVE', { activeSessions: 2 }),
+        compte('44444', 'Compte Domaine', 'ACTIVE', { windowsAccount: 'c.domaine', authMethod: 'WINDOWS', hasPassword: false }),
         compte('22222', 'Qualité Test', 'LOCKED'),
-        compte('66666', 'Admin Doc', 'ACTIVE', { role: 'ADMIN', roleLabel: 'Administrateur' })
+        compte('66666', 'Admin Doc', 'ACTIVE', { role: 'ADMIN', roleLabel: 'Administrateur', windowsAccount: 'admin.doc', authMethod: 'WINDOWS_AND_FORM' })
       ],
-      total: 4, page: 1, pageSize: 20
+      total: 7, page: 1, pageSize: 50
     })
-    adminService.getPreassignedRoles.mockResolvedValue([])
+    adminService.getConnectionLog.mockResolvedValue({ items: [{ date: '2026-12-01T08:00:00', action: 'CONNEXION_WINDOWS', details: 'Succès' }] })
   })
 
-  it('affiche les comptes, leur statut et les demandes à traiter', async () => {
-    const wrapper = monter()
-    await flushPromises()
+  it('liste : matricule, nom, rôle, utilisateur du domaine et méthode de connexion de chacun', async () => {
+    const wrapper = await monter()
+    expect(ligne(wrapper, '44444').text()).not.toContain('c.domaine')
+    expect(el(wrapper, 'vue-demandes').text()).toContain('1')
+    await el(wrapper, 'etendre-liste').trigger('click')
 
-    const texte = wrapper.text()
-    expect(texte).toContain('Opérateur Test')
-    expect(texte).toContain('Verrouillé')
-    expect(texte).toContain('2 session(s) ouverte(s)')
-    expect(texte).toContain('Demande à traiter')
-    expect(texte).toContain('À attribuer')
-    expect(wrapper.find('[data-test="bandeau-demandes"]').text()).toContain('1')
+    expect(ligne(wrapper, '44444').text()).toMatch(/Compte Domaine.*Opérateur.*c\.domaine.*Session Windows.*Actif/)
+    expect(ligne(wrapper, '55555').text()).toMatch(/Opérateur Test.*—.*Formulaire/)
+    expect(ligne(wrapper, '66666').text()).toMatch(/Administrateur.*Windows et formulaire/)
+    expect(ligne(wrapper, '11111').text()).toMatch(/—.*Sans accès/)
   })
 
-  it("l'administrateur ne peut pas modifier son propre rôle", async () => {
-    const wrapper = monter()
-    await flushPromises()
+  it('fiche : toutes les informations et le journal sont visibles', async () => {
+    const wrapper = await monter()
+    await ouvrir(wrapper, '44444')
 
-    const lignes = wrapper.findAll('tbody tr')
-    const boutonRole = (ligne) => ligne.find('button[title="Changer le rôle"]')
-    expect(boutonRole(lignes[1]).attributes('disabled')).toBeUndefined()
-    expect(boutonRole(lignes[3]).attributes('disabled')).toBeDefined()
-    expect(lignes[3].text()).toContain('(vous)')
+    const texte = el(wrapper, 'fiche').text()
+    for (const t of ['Général', 'Connexion', 'Droits', 'Suivi', 'Journal', 'Connexion Windows']) expect(texte).toContain(t)
+    expect(el(wrapper, 'compte-windows').text()).toContain('c.domaine')
+    expect(el(wrapper, 'action-principale').attributes('disabled')).toBeDefined()
   })
 
-  it('approuver une demande exige un rôle puis envoie le lien', async () => {
-    adminService.approve.mockResolvedValue({ account: {}, emailSent: true })
-    const wrapper = monter()
-    await flushPromises()
+  it('la méthode de connexion vient du compte Windows de l\'annuaire et du rôle choisi', async () => {
+    const wrapper = await monter()
+    await ouvrir(wrapper, '55555')
+    expect(el(wrapper, 'methode').text()).toContain('Formulaire')
 
-    await bouton(wrapper, 'Approuver').trigger('click')
-    const valider = wrapper.find('[data-test="valider-decision"]')
-    expect(valider.attributes('disabled')).toBeDefined()
-
-    await wrapper.find('[data-test="role-decision"]').setValue('MAGASINIER')
-    await valider.trigger('click')
-    await flushPromises()
-
-    expect(adminService.approve).toHaveBeenCalledWith('77777', 'MAGASINIER', null)
+    await ouvrir(wrapper, '44444')
+    expect(el(wrapper, 'methode').text()).toContain('Session Windows')
+    await el(wrapper, 'role').setValue('ADMIN')
+    expect(el(wrapper, 'methode').text()).toContain('Windows et formulaire')
   })
 
-  it('refuser une demande exige un motif', async () => {
-    adminService.reject.mockResolvedValue({})
-    const wrapper = monter()
-    await flushPromises()
-
-    await bouton(wrapper, 'Refuser').trigger('click')
-    const valider = wrapper.find('[data-test="valider-decision"]')
-    await wrapper.find('[data-test="motif-refus"]').setValue('non')
-    expect(valider.attributes('disabled')).toBeDefined()
-
-    await wrapper.find('[data-test="motif-refus"]').setValue('Prestataire externe sans besoin')
-    await valider.trigger('click')
-    await flushPromises()
-
-    expect(adminService.reject).toHaveBeenCalledWith('77777', 'Prestataire externe sans besoin')
+  it('ni compte Windows ni e-mail dans l\'ERP : l\'accès ne peut pas être donné', async () => {
+    const wrapper = await monter()
+    await ouvrir(wrapper, '11112')
+    await el(wrapper, 'role').setValue('MAGASINIER')
+    expect(el(wrapper, 'methode').text()).toContain('Impossible')
+    expect(el(wrapper, 'action-principale').attributes('disabled')).toBeDefined()
   })
 
-  it('déverrouiller un compte appelle l\'API puis recharge la liste', async () => {
-    adminService.unlock.mockResolvedValue({})
-    const wrapper = monter()
-    await flushPromises()
-    adminService.searchUsers.mockClear()
+  it('donner accès à un employé sans compte : il suffit du rôle', async () => {
+    adminService.createAccount.mockResolvedValue({ account: compte('11111', 'Employé Sans Accès', 'ACTIVE'), emailSent: false })
+    const wrapper = await monter()
+    await ouvrir(wrapper, '11111')
+    expect(el(wrapper, 'action-principale').attributes('disabled')).toBeDefined()
 
-    await wrapper.find('button[title="Déverrouiller"]').trigger('click')
-    await flushPromises()
+    await el(wrapper, 'role').setValue('MAGASINIER')
+    await enregistrer(wrapper)
 
-    expect(adminService.unlock).toHaveBeenCalledWith('22222')
-    expect(adminService.searchUsers).toHaveBeenCalled()
+    expect(adminService.createAccount).toHaveBeenCalledWith('11111', 'MAGASINIER')
+    expect(adminService.searchUsers).toHaveBeenCalledTimes(2)
   })
 
-  it('changer un rôle envoie le nouveau rôle choisi', async () => {
-    adminService.changeRole.mockResolvedValue({})
-    const wrapper = monter()
-    await flushPromises()
+  it('associer un autre rôle n\'envoie que le rôle', async () => {
+    adminService.changeRole.mockResolvedValue(compte('55555', 'Opérateur Test', 'ACTIVE', { role: 'MAGASINIER' }))
+    const wrapper = await monter()
+    await ouvrir(wrapper, '55555')
 
-    await wrapper.findAll('button[title="Changer le rôle"]')[0].trigger('click')
-    // La fenêtre de changement de rôle ajoute son propre sélecteur, après les filtres.
-    await wrapper.findAll('select').at(-1).setValue('MAGASINIER')
-    await bouton(wrapper, 'Enregistrer').trigger('click')
-    await flushPromises()
+    await el(wrapper, 'role').setValue('MAGASINIER')
+    await enregistrer(wrapper)
 
     expect(adminService.changeRole).toHaveBeenCalledWith('55555', 'MAGASINIER')
   })
 
-  it('pré-attribuer un rôle à un matricule avant son inscription', async () => {
-    adminService.setPreassignedRole.mockResolvedValue({ matricule: '88888', fullName: 'Futur Employé', roleLabel: 'Magasinier' })
-    const wrapper = monter()
+  it('l\'administrateur ne peut pas modifier son propre rôle ni se désactiver', async () => {
+    const wrapper = await monter()
+    await ouvrir(wrapper, '66666')
+
+    expect(el(wrapper, 'role').attributes('disabled')).toBeDefined()
+    expect(el(wrapper, 'action-desactiver').attributes('disabled')).toBeDefined()
+  })
+
+  it('approuver une demande exige un rôle', async () => {
+    adminService.approve.mockResolvedValue({ account: compte('77777', 'Nouvel Employé', 'INVITED'), emailSent: true })
+    const wrapper = await monter()
+    await ouvrir(wrapper, '77777')
+    expect(el(wrapper, 'action-principale').text()).toContain('Approuver')
+    expect(el(wrapper, 'action-enregistrer').exists()).toBe(false) // pas de doublon dans la barre d'icônes
+    expect(el(wrapper, 'action-principale').attributes('disabled')).toBeDefined()
+
+    await el(wrapper, 'role').setValue('MAGASINIER')
+    await enregistrer(wrapper)
+
+    expect(adminService.approve).toHaveBeenCalledWith('77777', 'MAGASINIER', null)
+  })
+
+  it('refuser une demande transmet le motif', async () => {
+    adminService.reject.mockResolvedValue(compte('77777', 'Nouvel Employé', 'REJECTED', SANS_ROLE))
+    confirmer.mockResolvedValue({ confirme: true, valeur: 'Prestataire externe sans besoin' })
+    const wrapper = await monter()
+    await ouvrir(wrapper, '77777')
+
+    await el(wrapper, 'action-refuser').trigger('click')
     await flushPromises()
 
-    await bouton(wrapper, 'Rôles pré-attribués').trigger('click')
-    await flushPromises()
-    expect(adminService.getPreassignedRoles).toHaveBeenCalled()
+    expect(confirmer.mock.calls[0][0].saisie.obligatoire).toBe(true)
+    expect(adminService.reject).toHaveBeenCalledWith('77777', 'Prestataire externe sans besoin')
+  })
 
-    const formulaire = wrapper.find('form')
-    await formulaire.find('input').setValue(' 88888 ')
-    await formulaire.find('select').setValue('MAGASINIER')
-    await formulaire.trigger('submit')
+  it('déverrouiller un compte appelle l\'API puis recharge la liste', async () => {
+    adminService.unlock.mockResolvedValue(compte('22222', 'Qualité Test', 'ACTIVE'))
+    const wrapper = await monter()
+    await ouvrir(wrapper, '22222')
+
+    await el(wrapper, 'action-deverrouiller').trigger('click')
     await flushPromises()
 
-    expect(adminService.setPreassignedRole).toHaveBeenCalledWith('88888', 'MAGASINIER')
+    expect(adminService.unlock).toHaveBeenCalledWith('22222')
+    expect(adminService.searchUsers).toHaveBeenCalledTimes(2)
+  })
+
+  it('chaque action demande son droit', async () => {
+    useDroitsStore().codes = [DROITS.utilisateurs.consulter, DROITS.utilisateurs.modifier]
+    const wrapper = await monter()
+    await ouvrir(wrapper, '55555')
+    expect(el(wrapper, 'role').attributes('disabled')).toBeUndefined()
+    expect(el(wrapper, 'action-desactiver').exists()).toBe(false)
+    expect(el(wrapper, 'action-deverrouiller').exists()).toBe(true)
+
+    // Donner un premier accès, c'est créer.
+    await ouvrir(wrapper, '11111')
+    expect(el(wrapper, 'role').attributes('disabled')).toBeDefined()
+    expect(el(wrapper, 'action-principale').exists()).toBe(false)
+  })
+
+  it('changer de ligne avec une saisie en cours demande confirmation', async () => {
+    confirmer.mockResolvedValue({ confirme: false })
+    const wrapper = await monter()
+    await ouvrir(wrapper, '55555')
+    await el(wrapper, 'role').setValue('MAGASINIER')
+
+    await ouvrir(wrapper, '44444')
+
+    expect(confirmer).toHaveBeenCalled()
+    expect(el(wrapper, 'fiche').text()).toContain('55555')
+  })
+
+  it('filtrer par méthode de connexion', async () => {
+    const wrapper = await monter()
+    await el(wrapper, 'etendre-liste').trigger('click')
+    await el(wrapper, 'filtre-authMethod').setValue('WINDOWS')
+    await flushPromises()
+    expect(adminService.searchUsers).toHaveBeenLastCalledWith(expect.objectContaining({ authMethod: 'WINDOWS', page: 1 }))
+  })
+
+  it('filtrer par nom, sous l\'en-tête de la colonne', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(GestionHabilitations, { global: { plugins: [PrimeVue, ToastService], stubs: { RouterLink: true } } })
+      await el(wrapper, 'filtre-fullName').setValue('test')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(adminService.searchUsers).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'test', page: 1 }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('liste prédéfinie : remplace les filtres en place', async () => {
+    const wrapper = await monter()
+    await el(wrapper, 'filtre-matricule').setValue('777')
+    await el(wrapper, 'vue-demandes').trigger('click')
+    await flushPromises()
+    expect(adminService.searchUsers).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'PENDING_APPROVAL', matricule: '' }))
+    expect(el(wrapper, 'vue-demandes').classes()).toContain('active')
+  })
+
+  it('flèches : parcourent les fiches', async () => {
+    const wrapper = await monter()
+    await el(wrapper, 'nav-premier').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('h1').text()).toContain('77777')
+    expect(el(wrapper, 'nav-precedent').attributes('disabled')).toBeDefined()
+
+    await el(wrapper, 'nav-suivant').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('h1').text()).toContain('11111')
+
+    await el(wrapper, 'nav-dernier').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('h1').text()).toContain('66666')
+    expect(el(wrapper, 'nav-suivant').attributes('disabled')).toBeDefined()
+  })
+
+  it('pré-attribuer un rôle à un employé avant son inscription', async () => {
+    adminService.setPreassignedRole.mockResolvedValue({ matricule: '11111', role: 'MAGASINIER', roleLabel: 'Magasinier' })
+    const wrapper = await monter()
+    await ouvrir(wrapper, '11111')
+    expect(el(wrapper, 'action-preattribuer').attributes('disabled')).toBeDefined()
+
+    await el(wrapper, 'role').setValue('MAGASINIER')
+    await el(wrapper, 'action-preattribuer').trigger('click')
+    await flushPromises()
+
+    expect(adminService.setPreassignedRole).toHaveBeenCalledWith('11111', 'MAGASINIER')
+    expect(adminService.createAccount).not.toHaveBeenCalled()
+    expect(el(wrapper, 'action-retirer-preattribution').attributes('disabled')).toBeUndefined()
   })
 })

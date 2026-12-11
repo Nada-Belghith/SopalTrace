@@ -9,10 +9,9 @@ public interface IUserAdministrationRepository
     Task<PagedResult<UserAccountDto>> SearchUsersAsync(UserSearchCriteria criteria);
     Task<UserAccountDto?> GetUserAccountAsync(string matricule);
     Task<List<RoleDto>> GetActiveRolesAsync();
-    Task<bool> IsActiveRoleAsync(string roleCode);
 
-    /// <summary>Administrateurs pouvant se connecter (compte ACTIVE).</summary>
-    Task<int> CountUsableAdminsAsync();
+    /// <summary>Rôle de chaque utilisateur actif qui a tous les droits de gestion des accès (un élément par utilisateur).</summary>
+    Task<List<string>> GetRolesDesGestionnairesAsync();
 
     Task<AdminDashboardDto> GetDashboardAsync();
     Task<PagedResult<ConnectionLogEntryDto>> GetConnectionLogAsync(ConnectionLogCriteria criteria);
@@ -20,7 +19,7 @@ public interface IUserAdministrationRepository
     Task<List<PreassignedRoleDto>> GetPreassignedRolesAsync();
     Task<PreassignedRoleDto?> GetPreassignedRoleDtoAsync(string matricule);
     /// <summary>Crée ou remplace la pré-attribution du matricule.</summary>
-    Task SavePreassignedRoleAsync(string matricule, string roleCode, string assignedBy);
+    Task SavePreassignedRoleAsync(int employeId, int roleId, string assignedBy);
     /// <summary>false si aucune pré-attribution n'existait.</summary>
     Task<bool> DeletePreassignedRoleAsync(string matricule);
 }

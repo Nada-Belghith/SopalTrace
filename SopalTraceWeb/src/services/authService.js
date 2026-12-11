@@ -1,6 +1,23 @@
+import axios from 'axios';
 import apiClient from './apiClient';
+import { MODE_WINDOWS, adresseApi, enTetesAuthentification } from './modeConnexion';
 
 export const authService = {
+  /**
+   * Profil de la session Windows (test d'entrée du mode Windows). Aucun jeton n'est renvoyé : le navigateur prouve son
+   * identité à chaque requête, en plaçant lui-même son ticket Kerberos dans l'en-tête Authorization.
+   * Appel direct, hors apiClient : le mode n'est pas encore choisi.
+   * Erreurs : 404 (désactivée), 401 (aucun ticket présenté), 403 (refus motivé, champ code).
+   */
+  async loginWindows() {
+    const response = await axios.get(`${adresseApi(MODE_WINDOWS)}/auth/windows`, {
+      headers: enTetesAuthentification(MODE_WINDOWS),
+      withCredentials: true,
+      timeout: 15000
+    });
+    return response.data;
+  },
+
   /**
    * Connexion avec matricule et mot de passe
    */

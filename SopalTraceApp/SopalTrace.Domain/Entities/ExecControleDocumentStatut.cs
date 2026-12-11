@@ -61,7 +61,7 @@ public partial class ExecControleDocumentStatut
 
     public virtual Machine? MachineCodeNavigation { get; set; }
 
-    public virtual Autili? MatriculeOperateurNavigation { get; set; }
+    public virtual Employe? MatriculeOperateurNavigation { get; set; }
 
     public virtual PosteTravail? PosteCodeNavigation { get; set; }
 

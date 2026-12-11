@@ -15,10 +15,14 @@ import { useRoute } from 'vue-router'
 import EnTetePage from '@/components/Shared/EnTetePage.vue'
 import { useAppToast } from '@/composables/useAppToast'
 import { confirmer } from '@/composables/useConfirmation'
+import { DROITS } from '@/constants/droits'
+import { useDroitsStore } from '@/stores/droitsStore'
 import rapportsService from '@/services/rapportsService'
 import { NATURES_FORMULAIRE, STATUTS_DEMANDE, libelleDemande } from '@/constants/demandesModele'
 
 const toast = useAppToast()
+const droitsStore = useDroitsStore()
+const peutDemander = computed(() => droitsStore.peut(DROITS.formulaires.demanderModele))
 const route = useRoute()
 
 const roles = ref([])                    // [{ role, libelle, modeles, formulaires }]
@@ -240,7 +244,7 @@ onMounted(charger)
     <EnTetePage titre="Formulaires"
                 sous-titre="Chaque formulaire (code + version) désigne, par son champ d'application, le formulaire des documents d'un type. L'administrateur lui rattache son modèle Excel.">
       <template #actions>
-        <button type="button" @click="ouvrirAssistant"
+        <button v-if="droitsStore.peut(DROITS.formulaires.creer)" type="button" @click="ouvrirAssistant"
                 class="min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center gap-2 border-0 cursor-pointer">
           <i class="pi pi-plus"></i> Nouveau formulaire
         </button>
@@ -417,15 +421,15 @@ onMounted(charger)
             </span>
             <!-- Actions -->
             <span v-if="codeEnEdition?.id !== f.id" class="flex flex-wrap gap-2">
-              <button type="button" @click="codeEnEdition = { id: f.id, code: f.codeReference }"
+              <button v-if="droitsStore.peut(DROITS.formulaires.modifier)" type="button" @click="codeEnEdition = { id: f.id, code: f.codeReference }"
                       class="min-h-[36px] px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer">
                 <i class="pi pi-pencil"></i> Changer le code
               </button>
-              <button v-if="r.modeles.length && !f.demandeEnAttente && demande?.formulaire.id !== f.id" type="button" @click="ouvrirDemande(f)"
+              <button v-if="peutDemander && r.modeles.length && !f.demandeEnAttente && demande?.formulaire.id !== f.id" type="button" @click="ouvrirDemande(f)"
                       class="min-h-[36px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border-0 cursor-pointer flex items-center gap-1">
                 <i class="pi pi-send"></i> Demander un nouveau modèle
               </button>
-              <button v-if="f.demandeEnAttente?.origine === 'SUPERVISOR'" type="button" @click="annulerDemande(f.demandeEnAttente)"
+              <button v-if="peutDemander && f.demandeEnAttente?.origine === 'SUPERVISOR'" type="button" @click="annulerDemande(f.demandeEnAttente)"
                       :disabled="actionEnCours === `annuler-${f.demandeEnAttente.id}`"
                       class="min-h-[36px] px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer flex items-center gap-1">
                 <i class="pi pi-times"></i> Annuler la demande

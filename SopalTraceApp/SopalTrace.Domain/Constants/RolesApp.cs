@@ -1,5 +1,9 @@
 namespace SopalTrace.Domain.Constants;
 
+/// <summary>
+/// Rôles d'origine : le programme s'en sert (e-mails, dépôt des documents externes, formulaire de secours). L'écran
+/// « Profils et droits » peut en créer d'autres (table AppRole), qui n'ont que leurs droits.
+/// </summary>
 public static class RolesApp
 {
     public const string Admin = "ADMIN";
@@ -31,4 +35,7 @@ public static class RolesApp
         ServiceQualite,
         ServiceDI
     };
+
+    /// <summary>Rôle d'origine : il se renomme, il ne se supprime pas.</summary>
+    public static bool EstDOrigine(string code) => TousLesRolesAutorises.Contains(code);
 }

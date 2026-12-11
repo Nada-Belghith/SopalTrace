@@ -1,8 +1,8 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.DTOs.Execution.Operateur;
 using SopalTrace.Application.Interfaces.Execution;
 using SopalTrace.Api.Extensions;
@@ -16,7 +16,7 @@ namespace SopalTrace.Api.Controllers.Execution;
 /// </summary>
 [ApiController]
 [Route("api/operateur/of/{execControleOfId:guid}/assemblage")]
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur)]
+[Autoriser(Droits.Execution.Operer)]
 public class AvancementAssemblageController : ControllerBase
 {
     private readonly IAvancementAssemblageService _service;

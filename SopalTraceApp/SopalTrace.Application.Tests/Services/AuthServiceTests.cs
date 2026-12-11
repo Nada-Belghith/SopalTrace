@@ -2,6 +2,7 @@ using Moq;
 using Xunit;
 using Microsoft.Extensions.Logging;
 using SopalTrace.Application.Helpers;
+using SopalTrace.Application.Tests.Helpers;
 using SopalTrace.Application.Services;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Application.Settings;
@@ -20,7 +21,7 @@ namespace SopalTrace.Application.Tests.Services
         private const string Matricule = "55555";
         private const string EmailErp = "op@sopal.tn";
 
-        private readonly Mock<IErpService> _mockErpService = new();
+        private readonly Mock<IEmployeRepository> _mockEmployes = new();
         private readonly Mock<IUserRepository> _mockUserRepository = new();
         private readonly Mock<IJournalConnexionRepository> _mockJournalRepository = new();
         private readonly Mock<ISecurityService> _mockSecurityService = new();
@@ -32,7 +33,7 @@ namespace SopalTrace.Application.Tests.Services
         public AuthServiceTests()
         {
             _authService = new AuthService(
-                _mockErpService.Object,
+                _mockEmployes.Object,
                 _mockUserRepository.Object,
                 _mockJournalRepository.Object,
                 _mockSecurityService.Object,
@@ -41,10 +42,12 @@ namespace SopalTrace.Application.Tests.Services
                 new AuthSettings { MaxFailedLogins = 3, LockoutMinutes = 15, InvitationHours = 48, FrontendBaseUrl = "https://sopaltrace.tn" },
                 new Mock<ILogger<AuthService>>().Object);
 
-            _mockErpService.Setup(e => e.GetEmployeByMatriculeAsync(Matricule))
-                .ReturnsAsync(new EmployeErpDto(Matricule, "Opérateur", RolesApp.Operateur, "Opérateur", true, EmailErp));
-            _mockErpService.Setup(e => e.CountActiveEmployeesWithEmailAsync(EmailErp)).ReturnsAsync(1);
-            _mockUserRepository.Setup(r => r.GetEmailsByRoleAsync(RolesApp.Admin)).ReturnsAsync(new List<string> { "admin@sopal.tn" });
+            _mockEmployes.Setup(e => e.GetActifAsync(Matricule)).ReturnsAsync(new Employe
+            {
+                Id = 5, Matricule = Matricule, Nom = "Opérateur", Email = EmailErp, RoleMetier = RolesApp.Operateur, Actif = true
+            });
+            _mockUserRepository.Setup(r => r.GetActiveRoleAsync(It.IsIn(RolesApp.TousLesRolesAutorises))).ReturnsAsync((string c) => RolesTest.De(c));
+            _mockUserRepository.Setup(r => r.GetEmailsByDroitAsync(Droits.Utilisateurs.Creer)).ReturnsAsync(new List<string> { "admin@sopal.tn" });
             _mockUserRepository.Setup(r => r.TryAddUserAsync(It.IsAny<UtilisateursApp>(), It.IsAny<PreassignedRole?>()))
                 .Callback<UtilisateursApp, PreassignedRole?>((u, _) => _compteAjoute = u)
                 .ReturnsAsync(true);
@@ -57,8 +60,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             var user = new UtilisateursApp
             {
-                Id = Guid.NewGuid(), Matricule = Matricule, NomComplet = "Opérateur", Email = EmailErp,
-                MotDePasseHash = "hash", RoleApp = RolesApp.Operateur, AccountStatus = AccountStates.Active, SecurityStamp = Guid.NewGuid()
+                Employe = new Employe { Matricule = Matricule, Nom = "Opérateur", Email = EmailErp, Actif = true },
+                Id = Guid.NewGuid(), MotDePasseHash = "hash", Role = RolesTest.De(RolesApp.Operateur), AccountStatus = AccountStates.Active, SecurityStamp = Guid.NewGuid()
             };
             _mockUserRepository.Setup(r => r.GetUserByMatriculeAsync(Matricule)).ReturnsAsync(user);
             return user;
@@ -68,7 +71,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             var user = new UtilisateursApp
             {
-                Id = Guid.NewGuid(), Matricule = Matricule, NomComplet = "Opérateur", Email = EmailErp, RoleApp = RolesApp.Operateur,
+                Employe = new Employe { Matricule = Matricule, Nom = "Opérateur", Email = EmailErp, Actif = true },
+                Id = Guid.NewGuid(), Role = RolesTest.De(RolesApp.Operateur),
                 AccountStatus = AccountStates.Invited, ActivationTokenHash = JetonsSecurite.Empreinte(jeton), ActivationTokenExpiresAt = expiration,
                 SecurityStamp = Guid.NewGuid()
             };
@@ -79,6 +83,37 @@ namespace SopalTrace.Application.Tests.Services
 
         private void MotDePasse(bool correct) =>
             _mockSecurityService.Setup(s => s.VerifyPassword("Secret1!", It.IsAny<string>())).Returns(correct);
+
+        private AuthService ServiceWindows(bool active) => new(_mockEmployes.Object, _mockUserRepository.Object, _mockJournalRepository.Object,
+            _mockSecurityService.Object, _mockEmailService.Object, _mockSessionValidator.Object, new AuthSettings(),
+            new Mock<ILogger<AuthService>>().Object, new AuthWindowsSettings { Active = active });
+
+        // ───────────── Méthode de connexion : compte Windows renseigné ou NULL ─────────────
+
+        [Theory]
+        [InlineData(RolesApp.Operateur, @"SOPAL\jdupont", true, false)]   // compte Windows : session Windows seulement
+        [InlineData(RolesApp.Operateur, null, true, true)]         // pas de compte Windows : formulaire
+        [InlineData(RolesApp.Admin, @"SOPAL\jdupont", true, true)]        // administrateur : les deux
+        [InlineData(RolesApp.Operateur, @"SOPAL\jdupont", false, true)]   // connexion Windows désactivée sur le serveur
+        public async Task Login_Formulaire_SelonLeCompteWindows(string role, string? compteWindows, bool windowsActif, bool accepte)
+        {
+            var user = CompteActif();
+            (user.Role, user.Employe.CompteWindows) = (RolesTest.De(role), compteWindows);
+            MotDePasse(correct: true);
+            var connexion = () => ServiceWindows(windowsActif).LoginAsync(new LoginRequestDto(Matricule, "Secret1!"));
+
+            if (accepte) Assert.Equal("refresh", (await connexion()).RefreshToken);
+            else await Assert.ThrowsAsync<ConnexionWindowsRequiseException>(connexion);
+        }
+
+        [Fact]
+        public async Task Login_CompteWindows_MauvaisMotDePasse_NeRevelePasLaMethode()
+        {
+            CompteActif().Employe.CompteWindows = @"SOPAL\jdupont";
+            MotDePasse(correct: false);
+
+            await Assert.ThrowsAsync<InvalidCredentialsException>(() => ServiceWindows(true).LoginAsync(new LoginRequestDto(Matricule, "Secret1!")));
+        }
 
         private static RefreshToken Jeton(UtilisateursApp user, bool revoque) =>
             new() { Utilisateur = user, UtilisateurId = user.Id, EstRevoque = revoque, DateExpiration = DateTime.Now.AddDays(1) };
@@ -95,7 +130,7 @@ namespace SopalTrace.Application.Tests.Services
         [InlineData(EmailErp)]               // e-mail partagé (voir la mise en place)
         public async Task Register_DemandeNonConforme_SansErreurNiCompteNiEmail(string email)
         {
-            _mockErpService.Setup(e => e.CountActiveEmployeesWithEmailAsync(EmailErp)).ReturnsAsync(2);
+            _mockEmployes.Setup(e => e.EstEmailPartageAsync(EmailErp)).ReturnsAsync(true);
 
             await _authService.RegisterAsync(new RegisterRequestDto(Matricule, email));
 
@@ -126,7 +161,7 @@ namespace SopalTrace.Application.Tests.Services
             Assert.Null(_compteAjoute.MotDePasseHash);
             Assert.Null(_compteAjoute.ActivationTokenHash);
             _mockEmailService.Verify(e => e.SendAccessRequestReceivedEmailAsync(EmailErp, "Opérateur"), Times.Once);
-            _mockEmailService.Verify(e => e.SendAccessRequestToAdminEmailAsync("admin@sopal.tn", "Opérateur", Matricule, "Opérateur",
+            _mockEmailService.Verify(e => e.SendAccessRequestToAdminEmailAsync("admin@sopal.tn", "Opérateur", Matricule, RolesApp.Operateur,
                 "https://sopaltrace.tn/dev/habilitations?status=PENDING_APPROVAL"), Times.Once);
             _mockEmailService.Verify(e => e.SendAccountInvitationEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime>()), Times.Never);
         }
@@ -136,8 +171,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             var preattribution = new PreassignedRole
             {
-                Matricule = Matricule, RoleCode = RolesApp.Magasinier, AssignedBy = "66666",
-                RoleCodeNavigation = new AppRole { Code = RolesApp.Magasinier, Label = "Magasinier", Active = true }
+                EmployeId = 5, AssignedBy = "66666",
+                Role = RolesTest.De(RolesApp.Magasinier)
             };
             _mockUserRepository.Setup(r => r.GetPreassignedRoleAsync(Matricule)).ReturnsAsync(preattribution);
             string? lien = null;
@@ -164,7 +199,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             _mockUserRepository.Setup(r => r.GetUserByMatriculeAsync(Matricule)).ReturnsAsync(new UtilisateursApp
             {
-                Matricule = Matricule, Email = EmailErp, NomComplet = "Opérateur", AccountStatus = AccountStates.PendingApproval
+                Employe = new Employe { Matricule = Matricule, Email = EmailErp, Nom = "Opérateur", Actif = true },
+                AccountStatus = AccountStates.PendingApproval
             });
 
             await _authService.RegisterAsync(new RegisterRequestDto(Matricule, EmailErp));
@@ -276,7 +312,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             _mockUserRepository.Setup(r => r.GetUserByMatriculeAsync(Matricule)).ReturnsAsync(new UtilisateursApp
             {
-                Matricule = Matricule, Email = EmailErp, NomComplet = "Opérateur", AccountStatus = AccountStates.PendingApproval
+                Employe = new Employe { Matricule = Matricule, Email = EmailErp, Nom = "Opérateur", Actif = true },
+                AccountStatus = AccountStates.PendingApproval
             });
 
             await Assert.ThrowsAsync<InvalidCredentialsException>(() => _authService.LoginAsync(new LoginRequestDto(Matricule, "Secret1!")));
@@ -312,10 +349,8 @@ namespace SopalTrace.Application.Tests.Services
         [Fact]
         public async Task Login_EmployeInactifDansLErp_Refuse()
         {
-            CompteActif();
+            CompteActif().Employe.Actif = false;
             MotDePasse(true);
-            _mockErpService.Setup(e => e.GetEmployeByMatriculeAsync(Matricule))
-                .ReturnsAsync(new EmployeErpDto(Matricule, "Opérateur", RolesApp.Operateur, "Opérateur", false, EmailErp));
 
             await Assert.ThrowsAsync<AccountDisabledException>(() => _authService.LoginAsync(new LoginRequestDto(Matricule, "Secret1!")));
         }
@@ -361,6 +396,24 @@ namespace SopalTrace.Application.Tests.Services
             _mockUserRepository.Verify(r => r.AddRefreshTokenAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<DateTime>()), Times.Never);
         }
 
+        [Theory]
+        [InlineData(RolesApp.Operateur, false)]   // compte devenu Windows : plus aucun JWT
+        [InlineData(RolesApp.Admin, true)]        // administrateur : garde le formulaire
+        public async Task Refresh_CompteWindows_SeulLAdministrateurGardeLeJwt(string role, bool accepte)
+        {
+            var user = CompteActif();
+            (user.Role, user.Employe.CompteWindows) = (RolesTest.De(role), @"SOPAL\jdupont");
+            _mockUserRepository.Setup(r => r.GetRefreshTokenAsync("ok")).ReturnsAsync(Jeton(user, revoque: false));
+            var renouveler = () => ServiceWindows(true).RefreshTokenAsync("ok");
+
+            if (accepte) Assert.Equal("refresh", (await renouveler()).RefreshToken);
+            else
+            {
+                await Assert.ThrowsAsync<InvalidTokenException>(renouveler);
+                _mockUserRepository.Verify(r => r.RevokeAllTokensForUserAsync(user.Id), Times.Once);
+            }
+        }
+
         [Fact]
         public async Task Refresh_Valide_RevoqueLAncienEtEnEmetUnNouveau()
         {
@@ -392,7 +445,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             var user = new UtilisateursApp
             {
-                Id = Guid.NewGuid(), Matricule = Matricule, Email = EmailErp, MotDePasseHash = "hash", RoleApp = RolesApp.Operateur,
+                Employe = new Employe { Matricule = Matricule, Email = EmailErp, Actif = true },
+                Id = Guid.NewGuid(), MotDePasseHash = "hash", Role = RolesTest.De(RolesApp.Operateur),
                 AccountStatus = AccountStates.Active, CodeRecuperationHash = "hash123", DateExpirationCode = DateTime.Now.AddMinutes(10),
                 NombreTentativesCode = tentatives, LockoutEndsAt = verrouJusquA, SecurityStamp = Guid.NewGuid()
             };
@@ -405,7 +459,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             _mockUserRepository.Setup(x => x.GetUserByEmailAsync(EmailErp)).ReturnsAsync(new UtilisateursApp
             {
-                Matricule = Matricule, Email = EmailErp, AccountStatus = AccountStates.Invited, RoleApp = RolesApp.Operateur
+                Employe = new Employe { Matricule = Matricule, Email = EmailErp, Actif = true },
+                AccountStatus = AccountStates.Invited, Role = RolesTest.De(RolesApp.Operateur)
             });
 
             await _authService.ForgotPasswordAsync(new ForgotPasswordDto(EmailErp));

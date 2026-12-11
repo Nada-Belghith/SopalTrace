@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:poste": "vite --mode poste",
     "build": "vite build",
     "preview": "vite preview",
     "test:unit": "vitest",
@@ -53,5 +54,8 @@
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-musl": "^4.60.4"
+  },
+  "allowScripts": {
+    "esbuild": true
   }
 }

@@ -10,6 +10,8 @@ Le serveur n'a besoin que de **Docker** (avec Docker Compose) : rien n'est compi
 | `docker-compose.prod.yml` | SQL Server, API, front (nginx), conversion PDF (Gotenberg) et initialisation de la base |
 | `.env.prod.example` | modèle de configuration à copier en `.env` |
 | `docker-compose.https.yml` + `nginx-https.conf` | HTTPS (redirection HTTP → HTTPS, HSTS) quand le certificat est disponible |
+| `docker-compose.windows.yml` | connexion Windows sans saisie (Kerberos), facultative |
+| `iis/` | `web.config` de l'API et du front, pour IIS avec connexion Windows |
 | `sql/` | scripts de la base : `01` schéma, `02` référentiels (production), `03` copie Sage et `04` démonstration (recette uniquement) |
 
 ## Première installation
@@ -33,7 +35,9 @@ Requête à exécuter sur la base `SopalTraceDB` (SSMS, ou `sqlcmd` dans le cont
 avec l'utilisateur `sa` et le mot de passe `DB_PASSWORD` du fichier `.env`) :
 
 ```sql
-INSERT INTO dbo.PreassignedRole (Matricule, RoleCode, AssignedBy) VALUES ('<matricule>', 'ADMIN', 'INSTALLATION');
+INSERT INTO dbo.PreassignedRole (EmployeId, RoleId, AssignedBy)
+SELECT e.Id, r.Id, 'INSTALLATION'
+FROM dbo.Employe e JOIN dbo.AppRole r ON r.Code = 'ADMIN' WHERE e.Matricule = '<matricule>';
 ```
 
 Cette personne s'inscrit ensuite depuis la page d'inscription (matricule + e-mail de l'ERP) et reçoit
@@ -49,6 +53,179 @@ Placer le certificat dans `./certs` (`sopaltrace.crt` = chaîne complète, `sopa
 docker compose -f docker-compose.prod.yml -f docker-compose.https.yml up -d
 ```
 
+## Connexion Windows (Kerberos) — facultative
+
+Sur un poste du domaine, SopalTrace s'ouvre directement avec la session Windows de l'utilisateur, sans saisie.
+Partout ailleurs (poste hors domaine, tablette, compte non associé), la page de connexion habituelle
+(matricule + mot de passe) reste disponible. Les deux modes coexistent :
+
+- **session Windows** : vérifiée à chaque requête, sans jeton JWT ni cookie ;
+- **formulaire** : jeton JWT et cookie de renouvellement de 7 jours.
+
+Fonctionnement détaillé : [docs/AUTHENTIFICATION.md](../../docs/AUTHENTIFICATION.md).
+
+- **Kerberos uniquement** : NTLM est refusé (pas d'authentification mutuelle, vulnérable au relais, et inutilisable
+  derrière nginx). Un poste qui ne peut faire que du NTLM bascule simplement sur le formulaire.
+- **Association explicite** : un compte Windows n'ouvre un compte SopalTrace que si l'administrateur l'a associé
+  (écran Utilisateurs). Ne jamais associer un compte Windows **partagé** (poste d'atelier
+  commun) : tous ses utilisateurs seraient enregistrés sous le même matricule.
+- Les règles du compte ne changent pas : compte actif, employé actif dans l'ERP, rôle, désactivation et
+  fermeture des sessions par l'administrateur s'appliquent de la même façon.
+
+### 1. Active Directory (administrateur du domaine)
+
+Exemple : domaine `SOPAL` / `SOPAL.LOCAL`, application publiée à `https://sopaltrace.sopal.local`.
+
+1. Enregistrement DNS **de type A** (pas un CNAME) pour `sopaltrace.sopal.local`. Les utilisateurs doivent ouvrir
+   l'application par ce nom : avec une adresse IP, Kerberos est impossible.
+2. Compte de service dédié (mot de passe fort, n'expire pas), avec AES activé
+   (« Ce compte prend en charge le chiffrement AES 256 bits »), puis son SPN :
+   ```bat
+   setspn -S HTTP/sopaltrace.sopal.local SOPAL\svc-sopaltrace
+   ```
+   `setspn -S` refuse un doublon : un SPN présent sur deux comptes empêche toute connexion Kerberos.
+3. Keytab du compte de service :
+   ```bat
+   ktpass -princ HTTP/sopaltrace.sopal.local@SOPAL.LOCAL -mapuser SOPAL\svc-sopaltrace -pass * ^
+          -crypto AES256-SHA1 -ptype KRB5_NT_PRINCIPAL -out sopaltrace.keytab
+   ```
+   Le keytab équivaut au mot de passe du compte : le transférer par un canal sûr, ne jamais le versionner.
+   À refaire si le mot de passe du compte de service change.
+
+### 2. Serveur SopalTrace (Docker)
+
+Dans le dossier de déploiement, créer `kerberos/` avec :
+
+- `sopaltrace.keytab` (lisible par l'utilisateur de l'API : `sudo chown 1654 kerberos/sopaltrace.keytab && sudo chmod 400 kerberos/sopaltrace.keytab`) ;
+- `krb5.conf` :
+  ```ini
+  [libdefaults]
+      default_realm = SOPAL.LOCAL
+      dns_lookup_kdc = true
+      rdns = false
+  ```
+
+Dans `.env` : `AD_DOMAINE_NETBIOS=SOPAL` et `AD_ROYAUME=SOPAL.LOCAL`, puis :
+
+```bash
+docker compose -f docker-compose.prod.yml -f docker-compose.https.yml -f docker-compose.windows.yml up -d
+```
+
+L'horloge du serveur doit être synchronisée avec le domaine (écart maximal Kerberos : 5 min).
+
+### 3. Navigateurs des postes (stratégie de groupe)
+
+Un navigateur n'envoie un ticket Kerberos qu'aux sites autorisés. Par GPO :
+
+- Edge et Chrome : *Liste des attributions de sites aux zones* → `https://sopaltrace.sopal.local` = `1` (Intranet local),
+  ou la stratégie `AuthServerAllowlist` = `sopaltrace.sopal.local` ;
+- Firefox : `network.negotiate-auth.trusted-uris` = `https://sopaltrace.sopal.local`.
+
+Sans cette stratégie, le navigateur peut afficher une fenêtre d'identification Windows : l'annuler mène au formulaire
+habituel et SopalTrace ne retente plus la connexion Windows automatiquement sur ce poste pendant 24 h.
+
+### 4. Table des utilisateurs : qui se connecte comment
+
+SopalTrace n'interroge pas l'Active Directory. Deux tables, sans information en double :
+
+- `dbo.Employe`, fournie par l'ERP et seulement lue par l'application : `Matricule`, `Nom`, `CompteWindows`
+  (`SOPAL\prenom.nom` ; `NULL` s'il n'en a pas), `Email`, `RoleMetier` (rôle dans Sopal, information sans aucun droit), `Actif` ;
+- `dbo.UtilisateursApp`, l'accès donné par l'administrateur : `EmployeId` (→ `Employe.Id`), `RoleId` (→ `AppRole.Id`), mot de
+  passe et état du compte. Un employé sans ligne ici n'a aucun accès.
+
+Le domaine écrit dans `CompteWindows` est le premier de `Auth__Windows__Domaines`, qui doit donc être le nom NetBIOS
+(`SOPAL`). La synchronisation avec l'ERP rapproche les lignes par matricule et met `Actif` à 0 au départ d'un employé ; elle
+ne vide jamais la table (les `Id` et les matricules sont référencés).
+
+Base existante : sauvegarder, arrêter l'application, puis appliquer la migration
+`2026-12-11_ConnexionWindowsEtEmploye.sql`. La vue `dbo.V_AccesUtilisateurs` montre chaque employé avec son compte Windows, son rôle et sa
+méthode de connexion ; les connexions elles-mêmes sont dans `dbo.JournalConnexions`.
+
+| `CompteWindows` | Connexion | Déconnexion |
+|---|---|---|
+| renseigné | session Windows, sans saisie ; le formulaire est refusé | l'espace se rouvre aussitôt : l'accès suit la session Windows |
+| `NULL` | formulaire matricule / mot de passe | retour au formulaire |
+| renseigné, rôle administrateur | session Windows, ou formulaire si un mot de passe est défini | retour au formulaire |
+
+Conséquence : un utilisateur ayant un compte Windows ne peut pas entrer depuis un poste ouvert sous un autre compte. Si
+`Auth__Windows__Active` est à `false`, le formulaire redevient accepté pour tous les comptes ayant un mot de passe.
+
+L'écran **Administration → Utilisateurs** affiche tous les employés actifs de l'ERP. Sélectionner une ligne, choisir
+le rôle, enregistrer ; l'identité et la méthode de connexion viennent de `Employe` :
+
+- avec un compte Windows, l'accès est actif aussitôt, sans mot de passe ;
+- sans compte Windows, l'employé reçoit par e-mail un lien pour choisir son mot de passe ;
+- sans compte Windows ni e-mail, l'accès ne peut pas être donné : compléter l'ERP.
+
+Si l'ERP retire plus tard le compte Windows d'un utilisateur sans mot de passe, il en définit un par « Mot de passe oublié ».
+
+Un administrateur créé sans mot de passe en définit un par « Mot de passe oublié » pour disposer aussi du formulaire.
+
+`Employe.CompteWindows` ne doit jamais contenir un compte partagé (poste d'atelier commun) : tous ses utilisateurs
+entreraient sous un même matricule. Un employé devenu inactif dans `Employe` n'a plus accès à SopalTrace.
+
+Les connexions et refus apparaissent dans le journal (« Connexion Windows », « Échec de connexion Windows »).
+Exemples pour un poste de test : `ScriptsSQL/3_Exemples/Demo_Utilisateurs.sql` (jamais en production).
+
+### Hébergement sous IIS (au lieu de Docker)
+
+Deux sites : le front, qui relaie `/api`, et l'API. Les deux fichiers `web.config` sont fournis dans `iis/`.
+
+1. Installer la fonctionnalité Windows « Authentification Windows » d'IIS, puis déverrouiller une fois ses sections :
+   ```bat
+   %windir%\system32\inetsrv\appcmd unlock config -section:system.webServer/security/authentication/windowsAuthentication
+   %windir%\system32\inetsrv\appcmd unlock config -section:system.webServer/security/authentication/anonymousAuthentication
+   ```
+2. Copier `iis/api.web.config` sous le nom `web.config` dans le dossier de l'API, et `iis/front.web.config` sous le nom
+   `web.config` dans celui du front. À refaire après chaque publication, qui régénère le `web.config` de l'API.
+3. Le pool d'applications de l'API tourne sous le compte de service portant le SPN (`useAppPoolCredentials`) ; pas de keytab.
+4. Configuration : `Auth__Windows__Active=true`, `Auth__Windows__Domaines__0=SOPAL`, `Auth__Windows__Domaines__1=SOPAL.BIZ`.
+
+Trois réglages de `api.web.config` à ne pas modifier :
+
+| Réglage | Sans lui |
+|---|---|
+| authentification Windows active à la racine | l'API ne démarre pas (erreur 500.30) |
+| authentification Windows désactivée sur `/api` | IIS ajoute « Negotiate » aux 401 du formulaire : fenêtre Windows sur les postes hors domaine |
+| `authPersistSingleRequest="true"` | l'identité reste attachée à la connexion réseau, que le relais partage : une personne pourrait agir sous le nom d'une autre |
+
+Le mode Windows passe donc par `/win/api/...`, un chemin interne : le navigateur appelle toujours `/api/...`.
+
+### Poste local et serveur
+
+| | Poste local (`localhost`) | Serveur |
+|---|---|---|
+| Protocole | NTLM | Kerberos uniquement |
+| `Auth__Windows__AutoriserNtlm` | `true` | `false` (défaut) |
+| Appel de l'API en mode Windows | direct, sans relais | relais possible (nginx, IIS) |
+| Navigateurs | rien à régler en général | site déclaré en intranet (§ 3) |
+
+NTLM authentifie la connexion réseau : il ne traverse pas bien un relais. En développement, `.env.poste` fait donc appeler
+l'API directement (`VITE_API_WINDOWS_URL`). Pour un IIS **local**, `iis/publier-local.ps1` compile,
+publie et fait les deux premiers réglages :
+
+- dans le `web.config` de l'API, remplacer `Negotiate:Kerberos` par `Negotiate` et mettre `Auth__Windows__AutoriserNtlm=true` ;
+- compiler le front avec `VITE_API_WINDOWS_URL=http://localhost:5000/win/api` ;
+- autoriser l'adresse du front (`appsettings.Production.json`) : `Cors__AllowedOrigins__0=http://localhost:8080`.
+
+Ne jamais reprendre ces trois réglages sur le vrai serveur.
+
+Essayer Kerberos avec un IIS local : `iis/publier-local.ps1 -Kerberos` publie avec les réglages du vrai serveur. Ouvrir ensuite
+`http://NOM-DU-PC:8080` depuis un **autre** poste du domaine (port 8080 ouvert dans le pare-feu) : Windows utilise toujours NTLM vers
+son propre poste. `iis/tester-kerberos.ps1` envoie un vrai ticket et affiche la réponse, y compris depuis le poste lui-même.
+
+### Dépannage
+
+| Symptôme | Cause probable |
+|---|---|
+| Formulaire affiché, journal vide | le navigateur n'envoie pas de ticket : stratégie de zone intranet (§ 3), poste hors domaine, accès par IP |
+| « seul Kerberos est accepté » | SPN absent ou en double, nom DNS en CNAME, accès par un autre nom que celui du SPN |
+| « session Windows n'a pas pu être vérifiée » | keytab périmé (mot de passe du compte changé), horloge décalée, chiffrement AES non activé |
+| « n'a pas d'accès à SopalTrace » | donner un rôle à l'employé dans Administration → Utilisateurs |
+| Erreur 500.30 au démarrage (IIS) | authentification Windows d'IIS non active à la racine du site de l'API : reprendre `iis/api.web.config` |
+| Fenêtre Windows sur un poste hors domaine (IIS) | authentification Windows active sur `/api` : reprendre `iis/api.web.config` |
+| Erreur 400 « Request Header Too Large » | ticket volumineux : `large_client_header_buffers` du nginx (déjà 64 Ko dans les fichiers livrés) |
+
 ## Mise à jour
 
 ```bash
@@ -59,8 +236,11 @@ docker compose -f docker-compose.prod.yml up -d
 
 Faire une sauvegarde de la base avant chaque mise à jour.
 
-Première version : aucune migration (une base neuve se crée avec `01` et `02`, qui contiennent tout le schéma).
-Si une version ultérieure change le schéma, elle livrera ses scripts dans `ScriptsSQL/Migrations/` : les appliquer à la
+Une base neuve se crée avec `01` et `02`, qui contiennent tout le schéma : aucune migration.
+Base existante : `2026-12-12_DroitsParRole.sql`, `2026-12-13_DroitsParAction.sql`, `2026-12-14_GestionDesRoles.sql` puis `2026-12-15_LibellesProfil.sql` se passent, application arrêtée,
+**avant** de démarrer la version qui gère les droits par rôle ([docs/DROITS.md](../../docs/DROITS.md)) ; sans elles, l'API
+refuse les requêtes. Elles gardent les choix déjà faits par l'administrateur.
+Si une version ultérieure change le schéma, elle livrera ses scripts dans `sql/Migrations/` (dépôt : `ScriptsSQL/1_Creation/Migrations/`) : les appliquer à la
 base existante dans l'ordre de leur date (SSMS ou `sqlcmd -b -i <script>`), puis redémarrer l'API.
 
 ## Documents générés (PDF)
@@ -132,7 +312,7 @@ sans port publié) le convertit en PDF, puis le PDF et l'Excel rempli sont conse
   de code garde la version : l'ancienne ligne et ses documents génériques sont archivés tels quels, une nouvelle ligne
   les remplace avec les mêmes documents recréés (journal `FormCodeChange`). Un document générique actif par formulaire
   (hors modèles de fabrication). Les OF déjà démarrés continuent avec leurs documents.
-- Base de test : pour repartir sans formulaires ni modèles (tout créer soi-même), exécuter `ScriptsSQL/Outils/Vider_Formulaires_Et_Modeles.sql`. Jamais en production.
+- Base de test : pour repartir sans formulaires ni modèles (tout créer soi-même), exécuter `ScriptsSQL/3_Exemples/Vider_Formulaires_Et_Modeles.sql`. Jamais en production.
 - Tests : `Rapports:ImporterModelesLivres=true` et `Rapports:DossierModelesLivres=<dossier>` importent au démarrage
   les fichiers `{CODE}.xlsx` du dossier (réglé par `tests/e2e/run_e2e.py`). Désactivé par défaut.
 - Nouveau logo ou nouvelle mise en page : demande du superviseur qualité (même version ou version suivante), traitée
@@ -182,9 +362,9 @@ Mettre dans `.env` :
 `INIT_SCRIPTS=01_Create_SopalTraceDB.sql 02_ReferenceData_SopalTraceDB.sql 03_SageMirrorData_SopalTraceDB.sql 04_DemoData_SopalTraceDB.sql`
 
 Comptes de démonstration des services qui déposent les documents externes (déjà actifs, matricule + mot de passe
-`Passw0rdE2E!`) : exécuter `ScriptsSQL/Demo_Comptes_Services.sql` après les scripts 01 à 04
+`Passw0rdE2E!`) : exécuter `ScriptsSQL/3_Exemples/Demo_Comptes_Services.sql` après les scripts 01 à 04
 (rejouable) — 88881 achats, 88882 commercial, 88883 qualité (réception), 88884 développement industriel. Jamais en
-production. `ScriptsSQL/Demo_Commandes_Sage.sql` remplit des exemples de commandes fournisseurs, commandes clients
+production. `ScriptsSQL/3_Exemples/Demo_Commandes_Sage.sql` remplit des exemples de commandes fournisseurs, commandes clients
 ouvertes (avec leur référence client) et BL, et prépare la traçabilité de l'OF OF2607ASS02 (rejouable).
 
 ## Points restant à traiter avant la production

@@ -132,7 +132,7 @@ public class EmailService : IEmailService
         var corps = @"
       <p style='color:#475569; font-size:14px; line-height:1.7;'>
         Votre demande d'accès à <strong>SopalTrace</strong> a bien été reçue. Elle doit être validée par un administrateur,
-        qui vous attribuera un rôle.<br>Vous recevrez ensuite un e-mail contenant votre lien d'activation.
+        qui vous attribuera un profil.<br>Vous recevrez ensuite un e-mail contenant votre lien d'activation.
       </p>
       <p style='color:#94a3b8; font-size:12px;'>Aucune action n'est nécessaire de votre part pour le moment.</p>";
         return EnvoyerAsync(toEmail, "SopalTrace — Demande d'accès reçue", Gabarit("Demande d'accès reçue", nomComplet, corps), isHtml: true);

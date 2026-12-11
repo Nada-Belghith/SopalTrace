@@ -4,6 +4,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
+using Sopal.Audit;
+using SopalTrace.Infrastructure.Audit;
+using SopalTrace.Api.Authentification;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Api.Middlewares;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Application.Services;
@@ -13,7 +17,6 @@ using SopalTrace.Application.Interfaces.Execution;
 using SopalTrace.Infrastructure.Data;
 using SopalTrace.Infrastructure.Repositories;
 using SopalTrace.Infrastructure.Services;
-using SopalTrace.Infrastructure.Services.Erp;
 using SopalTrace.Infrastructure.Services.Security;
 using SopalTrace.Infrastructure.UnitOfWork;
 using SopalTrace.Application.Services.QualityPlans.Referentiels;
@@ -83,13 +86,22 @@ if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("Connection string 'SopalTraceConnection' is not configured.");
 
 builder.Services.AddScoped<SopalTrace.Infrastructure.Data.Interceptors.AuditableEntityInterceptor>();
+// Journal des modifications : module Sopal.Audit, réglé dans ConfigurationAudit et FonctionsAudit.
+builder.Services.AddAudit<SopalTraceDbContext, AnnuaireAudit>(o =>
+{
+    ConfigurationAudit.Configurer(o);
+    o.Utilisateur = http => http.User.FindFirst("matricule")?.Value;
+    o.Operation = SopalTrace.Api.Autorisation.FonctionsAudit.Lire;
+});
+builder.Services.AddScoped<ExportJournaux>();
 
 builder.Services.AddDbContext<SopalTraceDbContext>((sp, options) =>
 {
     var interceptor = sp.GetRequiredService<SopalTrace.Infrastructure.Data.Interceptors.AuditableEntityInterceptor>();
     options.UseSqlServer(connectionString, sqlOptions =>
         sqlOptions.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null))
-        .AddInterceptors(interceptor);
+        .AddInterceptors(interceptor)
+        .AddAudit(sp);
 });
 
 builder.Services.AddHealthChecks()
@@ -157,17 +169,24 @@ builder.Services.AddScoped<SopalTrace.Application.Rapports.Execution.IDefinition
 builder.Services.AddScoped<SopalTrace.Application.Services.Rapports.IModeleRapportService, SopalTrace.Application.Services.Rapports.ModeleRapportService>();
 builder.Services.AddScoped<SopalTrace.Application.Services.Rapports.IGenerationDocumentService, SopalTrace.Application.Services.Rapports.GenerationDocumentService>();
 builder.Services.AddHostedService<SopalTrace.Api.TachesDeFond.ImportModelesLivresWorker>();
-builder.Services.AddScoped<IErpService, SqlErpService>();
+builder.Services.AddScoped<IEmployeRepository, EmployeRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IJournalConnexionRepository, JournalConnexionRepository>();
 builder.Services.AddScoped<ISecurityService, SecurityService>();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<IMemoireAccesWindows, MemoireAccesWindows>();
 builder.Services.AddScoped<IUserSessionValidator, UserSessionValidator>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Auth").Get<SopalTrace.Application.Settings.AuthSettings>()
     ?? new SopalTrace.Application.Settings.AuthSettings());
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserAdministrationRepository, UserAdministrationRepository>();
 builder.Services.AddScoped<IUserAdministrationService, UserAdministrationService>();
+// Droits par rôle (tables Module, Droit, RoleDroit), vérifiés par [Autoriser(...)] dans les deux modes de connexion.
+builder.Services.AddScoped<IDroitsParRole, DroitsParRole>();
+builder.Services.AddScoped<IRolesEtDroitsRepository, RolesEtDroitsRepository>();
+builder.Services.AddScoped<IRolesEtDroitsService, RolesEtDroitsService>();
+builder.Services.AddScoped<IProtectionAcces, ProtectionAcces>();
+builder.Services.AjouterDroits();
 builder.Services.AddScoped<IMagasinRepository, MagasinRepository>();
 builder.Services.AddScoped<IMagasinService, MagasinService>();
 // Documents externes déposés par les services (achats, commercial, qualité) et retrouvés pour chaque OF.
@@ -212,8 +231,8 @@ var key = Encoding.UTF8.GetBytes(secretKey);
 
 builder.Services.AddAuthentication(x =>
 {
-    x.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    x.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    // Choix du mode à chaque requête : JWT (formulaire) ou session Windows. Voir AuthentificationWindows.
+    x.DefaultScheme = AuthentificationWindows.SchemaAuto;
 })
 .AddJwtBearer(x =>
 {
@@ -244,7 +263,9 @@ builder.Services.AddAuthentication(x =>
                 context.Fail("Session révoquée.");
         }
     };
-});
+})
+// Module facultatif (Auth:Windows:Active) : requêtes authentifiées par la session Windows, sans JWT.
+.AjouterAuthentificationWindows(builder.Configuration);
 
 // --- CONFIGURATION DU CORS ---
 // Origines autorisées lues depuis la configuration (Cors__AllowedOrigins__0, __1...).
@@ -257,7 +278,8 @@ builder.Services.AddCors(options =>
     options.AddPolicy("VueJsPolicy", b =>
         b.WithOrigins(allowedOrigins)
          .WithMethods("GET", "POST", "PUT", "DELETE")
-         .WithHeaders("Authorization", "Content-Type", "Accept")
+         .WithHeaders("Authorization", "Content-Type", "Accept", AuthentificationWindows.EnTeteMode)
+         .SetPreflightMaxAge(TimeSpan.FromMinutes(10))
          .AllowCredentials());
 });
 
@@ -290,11 +312,16 @@ builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>
     options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
                              | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
     options.ForwardLimit = 1;
-    options.KnownNetworks.Clear();
+    options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
 
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    // Ticket Kerberos volumineux (nombreux groupes AD) : 64 Ko d'en-têtes au lieu de 32 Ko.
+    options.Limits.MaxRequestHeadersTotalSize = 64 * 1024;
+});
 
 var app = builder.Build();
 
@@ -328,8 +355,15 @@ else
     app.UseHsts();
 }
 
+// Sous IIS, l'authentification Windows n'est activée que sur ce préfixe (voir INSTALLATION.md) : /win/api/... est traité
+// comme /api/... Le routage doit donc venir après.
+app.UsePathBase(AuthentificationWindows.PrefixeIis);
+app.UseRouting();
+
 app.UseCors("VueJsPolicy");
+app.UtiliserRefusNtlm();
 app.UseAuthentication();
+app.UseAudit();
 app.UseRateLimiter();
 app.UseAuthorization();
 

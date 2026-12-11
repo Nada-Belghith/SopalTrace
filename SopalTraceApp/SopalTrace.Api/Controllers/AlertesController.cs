@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.Alertes;
 using SopalTrace.Application.Interfaces;
 
@@ -48,7 +49,7 @@ public class AlertesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/resoudre")]
-    [Authorize(Roles = RolesApp.ResponsableDI)]
+    [Autoriser(Droits.PlansFabrication.Alertes)]
     public async Task<IActionResult> ResoudreAlerte(Guid id)
     {
         // Récupérer le nom complet du responsable depuis la base de données

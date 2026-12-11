@@ -1,17 +1,17 @@
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.DTOs.QualityPlans.DocumentVerifMachines;
 using SopalTrace.Application.Interfaces;
 using System;
 using System.Threading.Tasks;
 
 using SopalTrace.Domain.Constants;
-using Microsoft.AspNetCore.Authorization;
 using FluentValidation;
 using SopalTrace.Application.Utilities;
 
 namespace SopalTrace.Api.Controllers;
 
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite + "," + RolesApp.Operateur)]
+[Autoriser(Droits.Documents.Consulter, Droits.Execution.Operer)]
 [ApiController]
 [Route("api/[controller]")]
 public class DocumentVerifMachineController : ControllerBase
@@ -28,7 +28,7 @@ public class DocumentVerifMachineController : ControllerBase
 
     [HttpPost]
     // Écriture d'un document qualité : le superviseur qualité (et l'administrateur), comme les autres documents qualité.
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.VerifMachine.Creer)]
     public async Task<IActionResult> Create([FromBody] CreateDocumentVerifMachineRequestDto request)
     {
         await ValidationHelper.ValidateAndThrowAsync(_validateur, request, "création du plan de vérification machine");
@@ -38,7 +38,7 @@ public class DocumentVerifMachineController : ControllerBase
 
     [HttpPost("nouvelle-version")]
     // Écriture d'un document qualité : le superviseur qualité (et l'administrateur), comme les autres documents qualité.
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.VerifMachine.Modifier)]
     public async Task<IActionResult> CreateNouvelleVersion([FromBody] NouvelleVersionVerifMachineRequestDto request)
     {
         await ValidationHelper.ValidateAndThrowAsync(_validateur, request.Donnees, "nouvelle version du plan de vérification machine");
@@ -70,7 +70,7 @@ public class DocumentVerifMachineController : ControllerBase
 
     [HttpPut("{id}")]
     // Écriture d'un document qualité : le superviseur qualité (et l'administrateur), comme les autres documents qualité.
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.VerifMachine.Modifier)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateDocumentVerifMachineRequestDto request)
     {
         await ValidationHelper.ValidateAndThrowAsync<CreateDocumentVerifMachineRequestDto>(_validateur, request, "modification du plan de vérification machine");

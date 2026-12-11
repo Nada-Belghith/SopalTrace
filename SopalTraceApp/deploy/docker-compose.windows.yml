@@ -1,0 +1,15 @@
+# Connexion Windows (Kerberos) : à ajouter au déploiement quand le compte de service et son keytab sont prêts.
+#   docker compose -f docker-compose.prod.yml -f docker-compose.https.yml -f docker-compose.windows.yml up -d
+# Dans ./kerberos : sopaltrace.keytab (clé du compte de service, lisible par l'utilisateur 1654 de l'image)
+# et krb5.conf. Voir INSTALLATION.md, « Connexion Windows (Kerberos) ».
+services:
+  sopaltrace.api:
+    environment:
+      - Auth__Windows__Active=true
+      # Domaine sous ses deux formes : NetBIOS (SOPAL) et royaume Kerberos (SOPAL.LOCAL).
+      - Auth__Windows__Domaines__0=${AD_DOMAINE_NETBIOS}
+      - Auth__Windows__Domaines__1=${AD_ROYAUME}
+      - KRB5_KTNAME=/etc/sopaltrace/kerberos/sopaltrace.keytab
+      - KRB5_CONFIG=/etc/sopaltrace/kerberos/krb5.conf
+    volumes:
+      - ./kerberos:/etc/sopaltrace/kerberos:ro

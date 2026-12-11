@@ -29,7 +29,7 @@ public static class RolesFormulaire
     };
 }
 
-/// <summary>Codes métier de l'annuaire Sage (AUTILIS.CODMET_0) utilisés pour les destinataires d'alertes.</summary>
+/// <summary>Rôles métier de l'annuaire (Employe.RoleMetier) utilisés pour les destinataires d'alertes.</summary>
 public static class CodesMetierErp
 {
     public const string ManagerProduction = "MANAGER_PROD";

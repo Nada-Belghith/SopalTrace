@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import apiClient from '../apiClient'
 
 /** Remplace l'accès réseau : la requête reçoit directement la réponse voulue. */
@@ -64,5 +64,67 @@ describe('apiClient : messages d\'erreur montrés à l\'utilisateur', () => {
     const e = await echec()
     expect(e.message).toContain('abc123')
     expect(e.message).not.toContain('NullReference')
+  })
+})
+
+describe('apiClient : mode de connexion', () => {
+  const envoyees = []
+  /** Répond à chaque requête avec le statut suivant de la liste (200 ensuite). */
+  const reponses = (...statuts) => {
+    envoyees.length = 0
+    apiClient.defaults.adapter = (config) => {
+      envoyees.push(config)
+      const [status, data] = [statuts.shift() ?? 200].flat()
+      const reponse = { status, data: data ?? {}, headers: {}, config, statusText: '' }
+      return status < 300 ? Promise.resolve(reponse) : Promise.reject(Object.assign(new Error('HTTP'), { config, response: reponse }))
+    }
+  }
+  const enTete = (nom) => envoyees[0].headers.get(nom)
+  const connecter = (methode, token) => {
+    localStorage.setItem('user', JSON.stringify({ methode }))
+    if (token) localStorage.setItem('token', token)
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    delete apiClient.defaults.headers.common.Authorization
+    vi.stubGlobal('location', { pathname: '/operateur', search: '?of=1', href: '' })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('formulaire : jeton JWT, sans X-Auth-Mode', async () => {
+    connecter('FORM', 'jwt')
+    reponses()
+    await apiClient.get('/test')
+    expect(enTete('Authorization')).toBe('Bearer jwt')
+    expect(enTete('X-Auth-Mode')).toBeFalsy()
+  })
+
+  it("windows : X-Auth-Mode et identité du navigateur, jamais de jeton (même resté d'une session précédente)", async () => {
+    connecter('WINDOWS', 'vieux')
+    apiClient.defaults.headers.common.Authorization = 'Bearer vieux'
+    reponses()
+    await apiClient.get('/test')
+    expect(enTete('X-Auth-Mode')).toBe('windows')
+    expect(enTete('Authorization')).toBeFalsy()
+    expect(envoyees[0].withCredentials).toBe(true)
+  })
+
+  it('windows, 401 : aucun renouvellement de jeton, retour à la page de connexion', async () => {
+    connecter('WINDOWS')
+    reponses(401)
+    await expect(apiClient.get('/test')).rejects.toMatchObject({ status: 401 })
+    expect(envoyees).toHaveLength(1)
+    expect(localStorage.getItem('user')).toBeNull()
+    expect(window.location.href).toBe('/login?retour=%2Foperateur%3Fof%3D1')
+  })
+
+  it('windows, 403 : session quittée si le compte est désactivé, pas pour un simple manque de droits', async () => {
+    connecter('WINDOWS')
+    reponses(403, [403, { code: 'COMPTE_DESACTIVE' }])
+    await expect(apiClient.get('/test')).rejects.toMatchObject({ status: 403 })
+    expect(localStorage.getItem('user')).not.toBeNull()
+    await expect(apiClient.get('/test')).rejects.toMatchObject({ status: 403 })
+    expect(localStorage.getItem('user')).toBeNull()
   })
 })

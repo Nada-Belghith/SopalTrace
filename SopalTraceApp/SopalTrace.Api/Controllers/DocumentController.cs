@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.DTOs.QualityPlans.Documents;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Domain.Constants;
@@ -60,13 +61,13 @@ public class DocumentController : ControllerBase
         return Ok(documents);
     }
 
-    // ── Écriture (SuperviseurQualite uniquement) ──────────────────────────────
+    // ── Écriture (un droit par action) ──────────────────────────────
 
     /// <summary>
     /// Crée un nouveau document (V1, statut ACTIF).
     /// Si un document ACTIF existe déjà pour ce contexte, il est archivé automatiquement.
     /// </summary>
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.PlansControle.Creer)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateDocumentRequestDto request)
     {
@@ -78,7 +79,7 @@ public class DocumentController : ControllerBase
     /// Crée une nouvelle version du document (V+1, statut ACTIF).
     /// L'ancien document est archivé automatiquement.
     /// </summary>
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.PlansControle.Modifier)]
     [HttpPost("{id:guid}/version")]
     public async Task<IActionResult> CreateNewVersion(
         Guid id,
@@ -95,7 +96,7 @@ public class DocumentController : ControllerBase
     /// Correction mineure : modifie le document en place.
     /// Aucune incrémentation de version, aucun archivage.
     /// </summary>
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.PlansControle.Modifier)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> UpdateDocument(
         Guid id,

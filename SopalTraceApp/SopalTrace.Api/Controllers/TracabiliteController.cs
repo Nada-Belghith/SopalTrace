@@ -1,8 +1,8 @@
 ﻿using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Api.Extensions;
 using SopalTrace.Application.DTOs.Tracabilite;
 using SopalTrace.Application.Interfaces.Execution;
@@ -10,7 +10,7 @@ using SopalTrace.Domain.Constants;
 
 namespace SopalTrace.Api.Controllers
 {
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur)]
+    [Autoriser(Droits.Execution.Operer)]
     [Route("api/Operateur/tracabilite")]
     [ApiController]
     public class TracabiliteController : ControllerBase

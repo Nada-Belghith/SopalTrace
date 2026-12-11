@@ -58,7 +58,7 @@
           </div>
           
           <!-- Bouton Nouveau Plan -->
-          <router-link to="/dev/fab/plans/nouveau" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-2">
+          <router-link v-if="droitsStore.peut(DROITS.plansFabrication.creer)" to="/dev/fab/plans/nouveau" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-2">
             <i class="pi pi-plus"></i> Nouveau Plan
           </router-link>
         </div>
@@ -78,7 +78,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         <!-- Boucle sur les plans paginés -->
         <div v-for="plan in paginatedPlans" :key="plan.id"
-          @click="plan.statut === 'BROUILLON' ? editer(plan.category, plan.id) : consulter(plan.category, plan.id)"
+          @click="plan.statut === 'BROUILLON' && peutModifier(plan) ? editer(plan.category, plan.id) : consulter(plan.category, plan.id)"
           :class="[
             'group bg-white border rounded-xl p-5 hover:shadow-lg transition-all cursor-pointer relative overflow-hidden flex flex-col h-full',
             categoryStyles[plan.category]?.hoverClass || 'hover:border-slate-300 border-slate-200',
@@ -144,13 +144,13 @@
 
             <!-- Actions -->
             <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button v-if="plan.statut === 'ACTIF' || plan.statut === 'BROUILLON'" @click.stop="editer(plan.category, plan.id)" class="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors" title="Éditer">
+              <button v-if="peutModifier(plan) && plan.statut !== 'ARCHIVE'" @click.stop="editer(plan.category, plan.id)" class="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors" title="Éditer">
                 <i class="pi pi-pencil"></i>
               </button>
-              <button v-if="plan.statut === 'ACTIF'" @click.stop="confirmArchivage(plan)" class="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded transition-colors" title="Archiver">
+              <button v-if="peutArchiver(plan) && plan.statut === 'ACTIF'" @click.stop="confirmArchivage(plan)" class="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded transition-colors" title="Archiver">
                 <i class="pi pi-box"></i>
               </button>
-              <button v-if="plan.statut === 'BROUILLON'" @click.stop="confirmSuppression(plan)" class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors" title="Supprimer">
+              <button v-if="peutSupprimer(plan) && plan.statut === 'BROUILLON'" @click.stop="confirmSuppression(plan)" class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors" title="Supprimer">
                 <i class="pi pi-trash"></i>
               </button>
               <button @click.stop="consulter(plan.category, plan.id)" class="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors" title="Visualiser">
@@ -191,14 +191,19 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import EnTetePage from '@/components/Shared/EnTetePage.vue';
 import { useRouter } from 'vue-router';
+import { DROITS } from '@/constants/droits';
+import { useDroitsStore } from '@/stores/droitsStore';
 import { useAppToast } from '@/composables/useAppToast';
 import { useAppConfirm } from '@/composables/useAppConfirm';
 import Toast from 'primevue/toast';
 import ConfirmDialog from 'primevue/confirmdialog';
 import Paginator from 'primevue/paginator';
 import apiClient from '@/services/apiClient';
+import { useActionsDocument } from '@/composables/useActionsDocument';
 
 const router = useRouter();
+const droitsStore = useDroitsStore();
+const { peutModifier, peutArchiver, peutSupprimer } = useActionsDocument('PLAN_FAB');
 const toast = useAppToast();
 const confirm = useAppConfirm();
 

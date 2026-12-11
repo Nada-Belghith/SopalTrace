@@ -16,11 +16,13 @@ namespace SopalTrace.Application.Services;
 
 public interface IDocumentExterneService
 {
-    /// <summary>Types de documents que ce rôle dépose.</summary>
-    Task<List<TypeDocumentExterneDto>> GetTypesAsync(string role);
-    Task<DocumentExterneDto> DeposerAsync(DepotDocumentExterneRequest demande, string role);
-    Task<List<DocumentExterneDto>> ListerAsync(string role, string? typeCode, string? recherche);
-    Task<FichierDto> GetFichierAsync(Guid id, string role);
+    // tousLesTypes : droit sur les documents de tous les services ; sinon, seulement ceux que le rôle dépose.
+
+    /// <summary>Types de documents que l'utilisateur dépose.</summary>
+    Task<List<TypeDocumentExterneDto>> GetTypesAsync(string role, bool tousLesTypes);
+    Task<DocumentExterneDto> DeposerAsync(DepotDocumentExterneRequest demande, string role, bool tousLesTypes);
+    Task<List<DocumentExterneDto>> ListerAsync(string role, bool tousLesTypes, string? typeCode, string? recherche);
+    Task<FichierDto> GetFichierAsync(Guid id, string role, bool tousLesTypes);
     /// <summary>Documents externes d'un OF, retrouvés en cascade à partir des scans du magasinier.</summary>
     Task<DossierExterneOfDto> GetDossierOfAsync(string numeroOf);
     /// <summary>Commande client Sage et sa référence client (aperçu du nom d'un BL au dépôt).</summary>
@@ -101,9 +103,9 @@ public class DocumentExterneService : IDocumentExterneService
     public static string? Normaliser(string? numero) =>
         string.IsNullOrWhiteSpace(numero) ? null : numero.Trim().ToUpperInvariant();
 
-    public async Task<List<TypeDocumentExterneDto>> GetTypesAsync(string role) =>
+    public async Task<List<TypeDocumentExterneDto>> GetTypesAsync(string role, bool tousLesTypes) =>
         (await _depot.GetTypesAsync())
-            .Where(t => t.UploadRole == role)
+            .Where(t => tousLesTypes || t.UploadRole == role)
             .OrderBy(t => t.DisplayOrder)
             .Select(t => new TypeDocumentExterneDto
             {
@@ -114,11 +116,11 @@ public class DocumentExterneService : IDocumentExterneService
 
     // ── Dépôt ────────────────────────────────────────────────────────────
 
-    public async Task<DocumentExterneDto> DeposerAsync(DepotDocumentExterneRequest demande, string role)
+    public async Task<DocumentExterneDto> DeposerAsync(DepotDocumentExterneRequest demande, string role, bool tousLesTypes)
     {
         var type = (await _depot.GetTypesAsync()).FirstOrDefault(t => t.Code == demande.TypeCode)
             ?? throw new RegleMetierException("Type de document inconnu.");
-        if (type.UploadRole != role)
+        if (!tousLesTypes && type.UploadRole != role)
             throw new RegleMetierException($"Les documents « {type.Label} » sont déposés par un autre service.");
 
         var valeurs = new Dictionary<string, string?>
@@ -265,25 +267,24 @@ public class DocumentExterneService : IDocumentExterneService
 
     // ── Consultation ─────────────────────────────────────────────────────
 
-    public async Task<List<DocumentExterneDto>> ListerAsync(string role, string? typeCode, string? recherche)
+    public async Task<List<DocumentExterneDto>> ListerAsync(string role, bool tousLesTypes, string? typeCode, string? recherche)
     {
-        var types = await TypesAccessiblesAsync(role);
+        var types = await TypesAccessiblesAsync(role, tousLesTypes);
         if (typeCode != null) types = types.Where(t => t == typeCode).ToList();
         return types.Count == 0 ? new() : await _depot.ListerAsync(types, string.IsNullOrWhiteSpace(recherche) ? null : recherche.Trim(), NombreMaximalListe);
     }
 
-    public async Task<FichierDto> GetFichierAsync(Guid id, string role)
+    public async Task<FichierDto> GetFichierAsync(Guid id, string role, bool tousLesTypes)
     {
         var fichier = await _depot.GetFichierAsync(id);
-        if (fichier == null || !(await TypesAccessiblesAsync(role)).Contains(fichier.TypeCode))
+        if (fichier == null || !(await TypesAccessiblesAsync(role, tousLesTypes)).Contains(fichier.TypeCode))
             throw new RessourceIntrouvableException("Document introuvable.");
         return new FichierDto(fichier.Contenu, "application/pdf", fichier.NomFichier);
     }
 
-    /// <summary>Le responsable qualité consulte tous les documents ; un service, ceux qu'il dépose.</summary>
-    private async Task<List<string>> TypesAccessiblesAsync(string role) =>
+    private async Task<List<string>> TypesAccessiblesAsync(string role, bool tousLesTypes) =>
         (await _depot.GetTypesAsync())
-            .Where(t => role == RolesApp.ResponsableQualite || t.UploadRole == role)
+            .Where(t => tousLesTypes || t.UploadRole == role)
             .Select(t => t.Code)
             .ToList();
 

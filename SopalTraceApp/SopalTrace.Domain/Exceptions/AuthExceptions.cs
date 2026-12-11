@@ -20,6 +20,13 @@ public class AccountLockedException : AuthException
         : base($"Trop d'échecs de connexion : le compte est verrouillé pendant encore {minutesRestantes} min.") { }
 }
 
+/// <summary>Compte lié à un compte Windows du domaine : il s'ouvre par la session Windows, pas par le formulaire.</summary>
+public class ConnexionWindowsRequiseException : AuthException
+{
+    public ConnexionWindowsRequiseException()
+        : base("Votre compte est lié à votre session Windows : ouvrez SopalTrace depuis votre session Windows, sans mot de passe.") { }
+}
+
 public class AccountDisabledException : AuthException
 {
     public AccountDisabledException()

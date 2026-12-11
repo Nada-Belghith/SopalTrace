@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { logger } from '@/utils/logger'; // <-- 1. IMPORT DU LOGGER
+import { MODE_WINDOWS, REFUS_ACCES_WINDOWS, adresseApi, enTetesAuthentification, modeCourant } from './modeConnexion';
 
 // Configuration de base : Utilisation de chemins relatifs /api pour éviter les problèmes de CORS et d'adresses en dur
 const apiClient = axios.create({
@@ -22,6 +23,13 @@ const lireTexte = (blob) => typeof blob.text === 'function'
     lecteur.readAsText(blob);
   });
 
+/** L'accès Windows ne vaut plus : page de connexion, qui retente la session Windows puis propose le formulaire. */
+const quitterSessionWindows = () => {
+  localStorage.removeItem('user');
+  const { pathname, search } = window.location;
+  if (pathname !== '/login') window.location.href = `/login?retour=${encodeURIComponent(pathname + search)}`;
+};
+
 let isRefreshing = false;
 let failedQueue = [];
 
@@ -42,11 +50,14 @@ apiClient.interceptors.request.use(
     // Log des requêtes sortantes
     logger.debug(`➡️ REQUÊTE : ${config.method?.toUpperCase()} ${config.url}`);
 
-    // Injection du Token JWT si présent
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const mode = modeCourant();
+    if (mode === MODE_WINDOWS) {
+      // Aucun jeton : un en-tête Authorization laissé par une session précédente passerait avant la session Windows.
+      config.headers.delete('Authorization');
+      config.baseURL = adresseApi(mode);
     }
+    // Mode formulaire : jeton JWT si présent ; mode Windows : X-Auth-Mode
+    config.headers.set(enTetesAuthentification(mode));
 
     return config;
   },
@@ -61,9 +72,10 @@ apiClient.interceptors.response.use(
   },
   async (error) => {
     const originalRequest = error.config;
+    const enModeWindows = originalRequest?.headers?.['X-Auth-Mode'] === MODE_WINDOWS;
 
     // Si on reçoit 401 et ce n'est pas déjà un retry ni un call auth
-    if (error.response && error.response.status === 401 && !originalRequest._retry && !originalRequest.url.includes('/auth/')) {
+    if (error.response && error.response.status === 401 && !enModeWindows && !originalRequest._retry && !originalRequest.url.includes('/auth/')) {
 
       // (La vérification hasActiveOf a été supprimée car elle empêchait le refresh token pour les utilisateurs normaux)
 
@@ -131,6 +143,12 @@ apiClient.interceptors.response.use(
       } catch {
         error.response.data = {};
       }
+    }
+
+    // Mode Windows : rien à renouveler. Session Windows non reconnue, ou accès retiré en cours d'utilisation.
+    if (enModeWindows && !originalRequest.url.includes('/auth/') && (apiError.status === 401
+      || (apiError.status === 403 && REFUS_ACCES_WINDOWS.includes(error.response.data?.code)))) {
+      quitterSessionWindows();
     }
 
     if (error.response) {

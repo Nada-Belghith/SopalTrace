@@ -253,9 +253,9 @@ public class DonneesExecutionRepository : IDonneesExecutionRepository
     {
         var liste = matricules.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().ToList();
         if (liste.Count == 0) return new Dictionary<string, string>();
-        return await _context.Autilis
+        return await _context.Employes
             .AsNoTracking()
-            .Where(a => liste.Contains(a.Usr0))
-            .ToDictionaryAsync(a => a.Usr0, a => a.Intusr0);
+            .Where(a => liste.Contains(a.Matricule))
+            .ToDictionaryAsync(a => a.Matricule, a => a.Nom);
     }
 }

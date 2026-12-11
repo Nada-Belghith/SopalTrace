@@ -21,13 +21,18 @@ public class UserRepository : IUserRepository
         _context = context;
     }
 
-    public async Task<bool> ExistsByEmailAsync(string email) =>
-        await _context.UtilisateursApps.AnyAsync(u => u.Email == email);
-
     public async Task<List<string>> GetEmailsByRoleAsync(string roleApp) =>
         await _context.UtilisateursApps
-            .Where(u => u.RoleApp == roleApp && u.AccountStatus == AccountStates.Active)
-            .Select(u => u.Email)
+            .Where(u => u.Role!.Code == roleApp && u.AccountStatus == AccountStates.Active && u.Employe.Actif && u.Employe.Email != null)
+            .Select(u => u.Employe.Email!)
+            .Distinct()
+            .ToListAsync();
+
+    public async Task<List<string>> GetEmailsByDroitAsync(string droit) =>
+        await _context.UtilisateursApps
+            .Where(u => u.Role!.RoleDroits.Any(d => d.Droit.Code == droit) && u.AccountStatus == AccountStates.Active && u.Employe.Actif && u.Employe.Email != null)
+            .Select(u => u.Employe.Email!)
+            .Distinct()
             .ToListAsync();
 
     public async Task<bool> TryAddUserAsync(UtilisateursApp user, PreassignedRole? preattributionConsommee)
@@ -41,16 +46,19 @@ public class UserRepository : IUserRepository
         }
         catch (DbUpdateException ex) when (ex.IsUniqueConstraintViolation())
         {
-            // Deux demandes simultanées pour le même matricule ou le même e-mail : la seconde n'écrit rien.
+            // Deux demandes simultanées pour le même employé : la seconde n'écrit rien.
             _context.ChangeTracker.Clear();
             return false;
         }
     }
 
+    public async Task<AppRole?> GetActiveRoleAsync(string code) =>
+        await _context.AppRoles.FirstOrDefaultAsync(r => r.Code == code && r.Active);
+
     public async Task<PreassignedRole?> GetPreassignedRoleAsync(string matricule) =>
         await _context.PreassignedRoles
-            .Include(p => p.RoleCodeNavigation)
-            .FirstOrDefaultAsync(p => p.Matricule == matricule);
+            .Include(p => p.Role)
+            .FirstOrDefaultAsync(p => p.Employe.Matricule == matricule);
 
     public async Task<UtilisateursApp?> GetByActivationTokenHashAsync(string empreinte) =>
         await _context.UtilisateursApps.FirstOrDefaultAsync(u => u.ActivationTokenHash == empreinte);
@@ -58,13 +66,20 @@ public class UserRepository : IUserRepository
     public async Task<UtilisateursApp?> GetUserByEmailAsync(string email)
     {
         return await _context.UtilisateursApps
-            .FirstOrDefaultAsync(u => u.Email == email);
+            .FirstOrDefaultAsync(u => u.Employe.Email == email
+                && !_context.Employes.Any(e => e.Actif && e.Email == email && e.Id != u.EmployeId));
     }
 
     public async Task<UtilisateursApp?> GetUserByMatriculeAsync(string matricule)
     {
         return await _context.UtilisateursApps
-            .FirstOrDefaultAsync(u => u.Matricule == matricule);
+            .FirstOrDefaultAsync(u => u.Employe.Matricule == matricule);
+    }
+
+    public async Task<UtilisateursApp?> GetUserByCompteWindowsAsync(string compteWindows)
+    {
+        return await _context.UtilisateursApps
+            .FirstOrDefaultAsync(u => u.Employe.CompteWindows == compteWindows);
     }
 
     public async Task<UtilisateursApp?> GetByIdAsync(Guid id) =>

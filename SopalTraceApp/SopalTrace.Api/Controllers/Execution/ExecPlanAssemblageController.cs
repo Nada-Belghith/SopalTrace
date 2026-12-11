@@ -1,5 +1,5 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Api.Extensions;
 using SopalTrace.Application.DTOs.Execution;
 using SopalTrace.Application.Interfaces.Execution;
@@ -12,7 +12,7 @@ namespace SopalTrace.Api.Controllers.Execution
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur)]
+    [Autoriser(Droits.Execution.Operer)]
     public class ExecPlanAssemblageController : ControllerBase
     {
         private readonly IExecPlanAssemblageService _service;

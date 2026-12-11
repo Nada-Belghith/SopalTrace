@@ -13,25 +13,25 @@ documents externes des services et traçabilité complète de chaque ordre de fa
 | `ADMIN` | Comptes et habilitations (validation des inscriptions), modèles Excel des documents |
 | `RESPONSABLE_DI` | Plans de fabrication (opérations FAB), import Excel des plans |
 | `SUPERVISEUR_QUALITE` | Formulaires, plans d'assemblage, produit fini, vérification machine, échantillonnage, contrôle au poste |
-| `RESPONSABLE_QUALITE` | Validation des documents qualité, **traçabilité par OF** (seul rôle qui y a accès) |
+| `RESPONSABLE_QUALITE` | Validation des documents qualité, **traçabilité par OF** (seul rôle qui y a accès au départ) |
 | `OPERATEUR` | Exécution des contrôles d'un OF à son poste (vérifications machine, fiches, résultats) |
 | `MAGASINIER` | Préparation des OF (scan des lots), expédition (scan des BL) |
 | `SERVICE_QUALITE` / `SERVICE_ACHATS` / `SERVICE_COMMERCIAL` / `SERVICE_DI` | Dépôt des documents externes (rapports de contrôle, certificats, BC fournisseur, BL, BC client, plans de définition) |
 
-Les données de l'ERP (articles, OF, utilisateurs, BL, commandes) viennent de **copies des tables Sage X3** dans la base
-(`AUTILIS`, `MFGHEAD_OrdreFabrication`, `SDELIVERY`, `SORDER`, `PORDER`…). Un utilisateur ne peut s'inscrire que si son
-matricule existe dans `AUTILIS` ; chaque inscription est validée par un administrateur.
+Les données de l'ERP (articles, OF, employés, BL, commandes) viennent de **copies des tables Sage X3** dans la base
+(`Employe`, `MFGHEAD_OrdreFabrication`, `SDELIVERY`, `SORDER`, `PORDER`…). Un utilisateur ne peut s'inscrire que si son
+matricule existe dans `Employe` ; chaque inscription est validée par un administrateur.
 
 ## 2. Architecture
 
 ```
-navigateur ──► nginx (front Vue 3, SPA) ──/api──► API .NET 8 ──► SQL Server 2022
+navigateur ──► nginx (front Vue 3, SPA) ──/api──► API .NET 10 ──► SQL Server 2022
                                                      └──────────► Gotenberg (Excel → PDF)
 ```
 
 | Dossier | Contenu |
 |---|---|
-| `SopalTraceApp/` | API .NET 8 en *Clean Architecture* : `SopalTrace.Api` (contrôleurs, sécurité JWT), `SopalTrace.Application` (services métier), `SopalTrace.Domain` (entités, constantes), `SopalTrace.Infrastructure` (EF Core *Database First*, dépôts, moteur Excel) |
+| `SopalTraceApp/` | API .NET 10 en *Clean Architecture* : `SopalTrace.Api` (contrôleurs, sécurité JWT), `SopalTrace.Application` (services métier), `SopalTrace.Domain` (entités, constantes), `SopalTrace.Infrastructure` (EF Core *Database First*, dépôts, moteur Excel) |
 | `SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/` | Scripts de la base (voir §4) |
 | `SopalTraceApp/*.Tests/` | Tests unitaires et d'intégration (xUnit) |
 | `SopalTraceApp/tests/e2e/` | Recette automatique de bout en bout (Python) : base neuve + API + scénarios par rôle |
@@ -47,7 +47,7 @@ Points techniques :
 - **Heure** : Tunisie (`TZ=Africa/Tunis`) partout.
 - **PDF** : produits à la demande depuis les modèles Excel par Gotenberg, puis conservés en base. Les fichiers (PDF,
   modèles, documents externes) sont **stockés dans la base** : la sauvegarde de la base suffit.
-- **Sécurité** : JWT (rôle revérifié en base à chaque requête), cookie de renouvellement `Secure`, verrouillage après
+- **Sécurité** : session Windows ou formulaire ([docs/AUTHENTIFICATION.md](docs/AUTHENTIFICATION.md)) ; droits de chaque rôle réglés par l'administrateur ([docs/DROITS.md](docs/DROITS.md)) ; JWT (rôle revérifié en base à chaque requête), cookie de renouvellement `Secure`, verrouillage après
   échecs de connexion, limite de requêtes d'authentification, en-têtes de sécurité nginx.
 
 ## 3. Prérequis
@@ -55,28 +55,22 @@ Points techniques :
 | Usage | À installer |
 |---|---|
 | Serveur (test ou production) | **Docker** + Docker Compose uniquement |
-| Serveur sans Docker (IIS) | IIS, SQL Server 2022, ASP.NET Core 8 Hosting Bundle, URL Rewrite, ARR (voir §5 bis) |
-| Développement | .NET SDK 10 (cible net8.0, voir `global.json`), Node.js 20, SQL Server ou LocalDB, Docker (Gotenberg), Python 3.12 + `openpyxl` pour les E2E |
+| Serveur sans Docker (IIS) | IIS, SQL Server 2022, ASP.NET Core 10 Hosting Bundle, URL Rewrite, ARR (voir §5 bis) |
+| Développement | .NET SDK 10 (cible net10.0, voir `global.json`), Node.js 24, SQL Server ou LocalDB, Docker (Gotenberg), Python 3.12 + `openpyxl` pour les E2E |
 
 ## 4. Base de données : quels scripts exécuter
 
-Dossier `SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/`.
+Dossier [`SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/`](SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/README.md)
+(détail de chaque script dans son README) :
 
-| Script | Rôle | Production | Test / recette |
+| Dossier | Rôle | Production | Test / recette |
 |---|---|---|---|
-| `01_Create_SopalTraceDB.sql` | Crée la base et tout le schéma | ✅ | ✅ |
-| `02_ReferenceData_SopalTraceDB.sql` | Référentiels : rôles, opérations, machines, familles, formulaires, ISO 2859 | ✅ | ✅ |
-| `03_SageMirrorData_SopalTraceDB.sql` | Exemples de données Sage (articles, OF, utilisateurs) | ❌ | ✅ |
-| `04_DemoData_SopalTraceDB.sql` | Données de démonstration | ❌ | ✅ |
-| `Demo_Comptes_Services.sql` | Comptes actifs des 4 services (88881–88884) | ❌ | ✅ (après 01–04) |
-| `Demo_Commandes_Sage.sql` | Commandes fournisseurs/clients et BL d'exemple, traçabilité de l'OF `OF2607ASS02` | ❌ | ✅ (après 01–04) |
-| `Demo_OF_RBGFM_25091291.sql` | Exemple réel : OF `25091291` (robinet BUTAGAZ `25AKA01-1-6`), sa nomenclature, les OF d'usinage du corps et du volant, les réceptions Sage des composants achetés ; étiquettes magasin à scanner en tête du script | ❌ | ✅ (après 01–04) |
-| `Migrations/2026-11-08_TitresSections.sql` | Base déjà installée : titres complets des sections (plans et produit fini) | ✅ | ✅ |
-| `Migrations/2026-11-08_ReceptionsEtDemandesMagasin.sql` | Base déjà installée : table `Reception` (n° de réception Sage, statut Q / A / AD / R contrôlé au scan), demandes de scan de l'opérateur au magasin | ✅ | ✅ |
-| `Outils/Vider_Formulaires_Et_Modeles.sql` | Vide formulaires et modèles d'une base de test | ❌ jamais | si besoin |
+| `1_Creation/` | Crée la base et ses tables (`01`) ; `Migrations/` pour une base déjà installée | ✅ | ✅ |
+| `2_Contenu/` | Référentiels nécessaires à l'application (`02`) | ✅ | ✅ |
+| `3_Exemples/` | Données fictives : Sage (`03`), démonstration (`04`), `Demo_*` facultatifs | ❌ jamais | ✅ |
 
 > **Base neuve = 01 → 02 (→ 03 → 04 en test)** : 01/02 contiennent déjà tout le schéma, aucune migration à passer.
-> **Base déjà installée** : appliquer les scripts de `ScriptsSQL/Migrations/` dans l'ordre de leur date (rejouables).
+> **Base déjà installée** : appliquer les scripts de `1_Creation/Migrations/` dans l'ordre de leur date (rejouables).
 >
 > **Table `Reception` en production** : c'est une copie de Sage, comme les OF et les nomenclatures. Elle doit être
 > alimentée par la synchronisation Sage (n° de réception, article, statut de contrôle). Si elle est vide, le magasin
@@ -150,7 +144,9 @@ docker compose -f docker-compose.prod.yml up -d
 - *Premier administrateur* (production comme test) : pré-attribuer le rôle à son matricule Sage, puis cette personne
   s'inscrit depuis la page d'inscription et reçoit directement son lien d'activation :
   ```sql
-  INSERT INTO dbo.PreassignedRole (Matricule, RoleCode, AssignedBy) VALUES ('<matricule>', 'ADMIN', 'INSTALLATION');
+  INSERT INTO dbo.PreassignedRole (EmployeId, RoleId, AssignedBy)
+  SELECT e.Id, r.Id, 'INSTALLATION'
+  FROM dbo.Employe e JOIN dbo.AppRole r ON r.Code = 'ADMIN' WHERE e.Matricule = '<matricule>';
   ```
   Les autres comptes se gèrent ensuite dans « Gestion des habilitations ».
 
@@ -171,11 +167,11 @@ Le dossier [`livraison-iis/`](livraison-iis/) contient une version prête à ins
 
 | Dossier | Contenu |
 |---|---|
-| `api/` | API compilée (.NET 8) + modèle `appsettings.Production.exemple.json` |
+| `api/` | API compilée (.NET 10) + modèle `appsettings.Production.exemple.json` |
 | `web/` | Front compilé + `web.config` (relais `/api` vers l'API, routes du site) |
 | `base/` | `SopalTraceDB.bak` (SQL Server 2022 minimum) + `creer_compte_api.sql` |
 
-Résumé : installer IIS, puis SQL Server 2022, le Hosting Bundle ASP.NET Core 8, URL Rewrite et ARR → restaurer la base
+Résumé : installer IIS, puis SQL Server 2022, le Hosting Bundle ASP.NET Core 10, URL Rewrite et ARR → restaurer la base
 → créer `appsettings.Production.json` → créer deux sites IIS (API sur le port 5000, front sur le port 8080).
 Procédure pas à pas et dépannage : [livraison-iis/INSTALLATION_IIS.md](livraison-iis/INSTALLATION_IIS.md).
 

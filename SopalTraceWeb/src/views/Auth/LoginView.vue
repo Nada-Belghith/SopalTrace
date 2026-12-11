@@ -12,8 +12,16 @@
         <p class="text-slate-400 font-medium">Système de Traçabilité & Qualité</p>
       </div>
 
+      <!-- Ouverture automatique avec la session Windows (Kerberos) : le formulaire n'apparaît que si elle échoue -->
+      <div v-if="tentativeWindows" data-test="ouverture-windows"
+           class="bg-slate-800/50 backdrop-blur-xl border border-slate-700 p-10 rounded-3xl shadow-2xl text-center">
+        <i class="pi pi-spin pi-spinner text-3xl text-blue-400"></i>
+        <p class="mt-4 text-white font-bold">Ouverture de votre espace…</p>
+        <p class="mt-1 text-slate-400 text-sm">Identification avec votre session Windows</p>
+      </div>
+
       <!-- Carte Login -->
-      <div class="bg-slate-800/50 backdrop-blur-xl border border-slate-700 p-8 rounded-3xl shadow-2xl">
+      <div v-else class="bg-slate-800/50 backdrop-blur-xl border border-slate-700 p-8 rounded-3xl shadow-2xl">
         <form @submit.prevent="handleLogin" class="space-y-6">
           <!-- Matricule -->
           <div>
@@ -77,7 +85,15 @@
             <span v-else>Se Connecter</span>
           </button>
         </form>
-        
+
+        <!-- Après la déconnexion d'un administrateur ou d'une session par formulaire, l'espace ne se rouvre pas tout seul -->
+        <p v-if="proposerRepriseWindows" class="mt-6 text-center">
+          <button type="button" data-test="reprendre-windows" @click="connexionWindows(true)"
+                  class="text-xs font-bold text-blue-400 hover:text-blue-300 transition-colors">
+            Revenir à ma session Windows
+          </button>
+        </p>
+
         <!-- Lien Inscription -->
         <div class="mt-8 pt-6 border-t border-slate-700/50 text-center">
           <p class="text-slate-400 text-sm font-medium">
@@ -98,7 +114,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/authStore';
 import { useToast } from 'primevue/usetoast';
@@ -111,26 +127,51 @@ const toast = useToast();
 const matricule = ref('');
 const password = ref('');
 const showPassword = ref(false);
+// Décidé dès la création de la page : l'écran d'attente s'affiche d'emblée, sans faire apparaître le formulaire avant.
+const tentativeAuto = authStore.peutTenterWindowsAuto();
+const tentativeWindows = ref(tentativeAuto);
+const proposerRepriseWindows = computed(() =>
+  authStore.windowsDisponible !== false && authStore.apresDeconnexionVolontaire());
+
+const allerApresConnexion = () => {
+  toast.add({
+    severity: 'success',
+    summary: 'Connexion réussie',
+    detail: `Bienvenue, ${authStore.userName}`,
+    life: 3000
+  });
+
+  // Retour à la page demandée avant la connexion (chemin interne uniquement, jamais une autre adresse) ; sinon la
+  // redirection intelligente du routeur (path: '/') mène à l'accueil du rôle.
+  const retour = router.currentRoute.value.query.retour;
+  router.push(typeof retour === 'string' && retour.startsWith('/') && !retour.startsWith('//') && !retour.includes('\\') ? retour : '/');
+};
 
 const handleLogin = async () => {
   try {
     await authStore.login(matricule.value, password.value);
-    
-    toast.add({
-      severity: 'success',
-      summary: 'Connexion réussie',
-      detail: `Bienvenue, ${authStore.userName}`,
-      life: 3000
-    });
-
-    // Retour à la page demandée avant la connexion (chemin interne uniquement, jamais une autre adresse) ; sinon la
-    // redirection intelligente du routeur (path: '/') mène à l'accueil du rôle.
-    const retour = router.currentRoute.value.query.retour;
-    router.push(typeof retour === 'string' && retour.startsWith('/') && !retour.startsWith('//') && !retour.includes('\\') ? retour : '/');
+    allerApresConnexion();
   } catch {
     // L'erreur est gérée dans le store
   }
 };
+
+/** @param {boolean} manuel clic sur « Revenir à ma session Windows » (sinon : ouverture automatique de la page) */
+const connexionWindows = async (manuel) => {
+  tentativeWindows.value = true;
+  try {
+    const { statut } = await authStore.loginWindows({ manuel });
+    if (statut === 'connecte') allerApresConnexion();
+  } finally {
+    tentativeWindows.value = false;
+  }
+};
+
+// Compte Windows de l'AD associé : l'espace s'ouvre sans saisie. Sinon (poste hors domaine, compte non associé),
+// le formulaire matricule / mot de passe s'affiche.
+onMounted(() => {
+  if (tentativeAuto) connexionWindows(false);
+});
 </script>
 
 <style scoped>

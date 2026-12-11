@@ -7,7 +7,7 @@ const adminService = {
   getDashboard: () => apiClient.get('/admin/dashboard').then(r => r.data),
   getRoles: () => apiClient.get('/admin/roles').then(r => r.data),
 
-  /** @param {{ search?: string, role?: string, status?: string, page?: number, pageSize?: number }} criteres */
+  /** @param {{ search?: string, role?: string, status?: string, authMethod?: string, page?: number, pageSize?: number }} criteres */
   searchUsers: (criteres) => apiClient.get('/admin/users', { params: criteres }).then(r => r.data),
 
   // Demandes d'accès : renvoient { account, emailSent } pour approuver / renvoyer l'invitation.
@@ -19,9 +19,10 @@ const adminService = {
   setDisabled: (matricule, isDisabled) => apiClient.put(`${compte(matricule)}/disabled`, { isDisabled }).then(r => r.data),
   unlock: (matricule) => apiClient.post(`${compte(matricule)}/unlock`).then(r => r.data),
   revokeSessions: (matricule) => apiClient.post(`${compte(matricule)}/revoke-sessions`).then(r => r.data),
+  /** Donne accès à un employé sans compte ; son identité vient de l'annuaire. Renvoie { account, emailSent }. */
+  createAccount: (matricule, role) => apiClient.post(`${compte(matricule)}/account`, { role }).then(r => r.data),
 
   // Rôles pré-attribués avant l'inscription de l'employé
-  getPreassignedRoles: () => apiClient.get('/admin/preassigned-roles').then(r => r.data),
   setPreassignedRole: (matricule, role) => apiClient.put(`/admin/preassigned-roles/${encodeURIComponent(matricule)}`, { role }).then(r => r.data),
   deletePreassignedRole: (matricule) => apiClient.delete(`/admin/preassigned-roles/${encodeURIComponent(matricule)}`),
 

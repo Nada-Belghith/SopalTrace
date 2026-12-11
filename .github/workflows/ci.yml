@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ─────────────────────────── API (.NET 8) ───────────────────────────
+  # ─────────────────────────── API (.NET 10) ───────────────────────────
   backend:
     name: API - build et tests
     runs-on: ubuntu-latest
@@ -25,11 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # SDK fixé par global.json (SDK 10 : lit le format .slnx) ; les projets ciblent net8.0.
+      # SDK fixé par global.json (SDK 10 : lit le format .slnx) ; les projets ciblent net10.0.
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: SopalTraceApp/global.json
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Restauration
         run: dotnet restore ./SopalTraceApp.slnx
@@ -43,7 +43,7 @@ jobs:
       - name: Paquets NuGet vulnérables
         run: |
           rapport=""
-          for p in SopalTrace.Api SopalTrace.Application SopalTrace.Infrastructure SopalTrace.Domain; do
+          for p in Sopal.Audit SopalTrace.Api SopalTrace.Application SopalTrace.Infrastructure SopalTrace.Domain; do
             rapport+=$(dotnet list "$p/$p.csproj" package --vulnerable --include-transitive)
           done
           echo "$rapport"
@@ -67,7 +67,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
           cache-dependency-path: SopalTraceWeb/package-lock.json
 
@@ -106,7 +106,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: SopalTraceApp/global.json
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - uses: actions/setup-python@v5
         with:
@@ -180,7 +180,7 @@ jobs:
 
       - name: Configuration de recette
         run: |
-          mkdir -p sql && cp ../SopalTrace.Infrastructure/ScriptsSQL/*.sql sql/
+          mkdir -p sql && cp ../SopalTrace.Infrastructure/ScriptsSQL/*/0*.sql sql/
           cp .env.prod.example .env
           sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=Recette-Sopal-2026-Aa1/" .env
           sed -i "s/^Jwt__Secret=.*/Jwt__Secret=CleDeRecetteCiUniquement_0123456789abcdef/" .env
@@ -257,7 +257,8 @@ jobs:
         run: |
           mkdir -p livraison/sql
           cp SopalTraceApp/deploy/docker-compose.prod.yml SopalTraceApp/deploy/docker-compose.https.yml SopalTraceApp/deploy/nginx-https.conf \n             SopalTraceApp/deploy/.env.prod.example SopalTraceApp/deploy/INSTALLATION.md livraison/
-          cp SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/*.sql livraison/sql/
+          cp SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/*/0*.sql SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/3_Exemples/Demo_*.sql livraison/sql/
+          cp -r SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/1_Creation/Migrations livraison/sql/
           sed -i "s/^SOPALTRACE_VERSION=.*/SOPALTRACE_VERSION=${GITHUB_REF_NAME}/" livraison/.env.prod.example
           (cd livraison && zip -r "../sopaltrace-${GITHUB_REF_NAME}.zip" .)
       - uses: softprops/action-gh-release@v2

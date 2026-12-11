@@ -31,7 +31,7 @@ public partial class ExecControleTranche
 
     public virtual ExecControleOf ExecControleOf { get; set; } = null!;
 
-    public virtual Autili? MatriculeApprobateurNavigation { get; set; }
+    public virtual Employe? MatriculeApprobateurNavigation { get; set; }
 
     public virtual ExecControleOfSession? Session { get; set; }
 }

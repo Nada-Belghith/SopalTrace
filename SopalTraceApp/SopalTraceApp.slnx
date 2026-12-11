@@ -10,7 +10,10 @@
   <Project Path="docker-compose.dcproj">
     <Build />
   </Project>
+  <Project Path="Sopal.Audit/Sopal.Audit.csproj" />
+  <Project Path="Sopal.Audit.Tests/Sopal.Audit.Tests.csproj" />
   <Project Path="SopalTrace.Api/SopalTrace.Api.csproj" />
+  <Project Path="SopalTrace.Api.Tests/SopalTrace.Api.Tests.csproj" />
   <Project Path="SopalTrace.Application.Tests/SopalTrace.Application.Tests.csproj" />
   <Project Path="SopalTrace.Application/SopalTrace.Application.csproj" />
   <Project Path="SopalTrace.Domain.Tests/SopalTrace.Domain.Tests.csproj" />

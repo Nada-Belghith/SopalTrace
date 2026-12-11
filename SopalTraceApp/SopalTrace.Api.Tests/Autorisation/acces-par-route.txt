@@ -1,0 +1,208 @@
+DELETE api/PlanFabrication/{id} : ADMIN, RESPONSABLE_DI
+DELETE api/admin/preassigned-roles/{matricule} : ADMIN
+DELETE api/hub/plans/{category}/{id} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+DELETE api/magasinier/expeditions/{id:guid}/scans/{scanId:guid} : ADMIN, MAGASINIER
+DELETE api/magasinier/preparations/{id:guid}/scans/{lotId:guid} : ADMIN, MAGASINIER
+DELETE api/operateur/of/{execControleOfId:guid}/assemblage/demande-cloture : ADMIN, OPERATEUR
+DELETE api/operateur/of/{execControleOfId:guid}/assemblage/reglage : ADMIN, OPERATEUR
+GET api/Document : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, MAGASINIER, SUPERVISEUR_QUALITE, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+GET api/Document/{id:guid} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, MAGASINIER, SUPERVISEUR_QUALITE, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+GET api/DocumentVerifMachine : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/DocumentVerifMachine/{id} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/ExecEchantillonnage/check-source/{execControleOfId:guid} : ADMIN, OPERATEUR
+GET api/ExecEchantillonnage/{execControleOfId:guid} : ADMIN, OPERATEUR
+GET api/ExecPlanAssemblage/{execControleOfId:guid} : ADMIN, OPERATEUR
+GET api/ExecRcPoste/statut/{statutId:guid} : ADMIN, OPERATEUR
+GET api/ExecRcPoste/{execControleOfId:guid} : ADMIN, OPERATEUR
+GET api/ModeleFabrication : ADMIN, RESPONSABLE_DI
+GET api/ModeleFabrication/{id} : ADMIN, RESPONSABLE_DI
+GET api/Operateur/machines : ADMIN, OPERATEUR
+GET api/Operateur/of/{execControleOfId:guid}/alertes-actives : ADMIN, OPERATEUR
+GET api/Operateur/of/{execControleOfId:guid}/assemblage-documents : ADMIN, OPERATEUR
+GET api/Operateur/ofs/assemblage-statut : ADMIN, OPERATEUR
+GET api/Operateur/ofs/operations : ADMIN, OPERATEUR
+GET api/Operateur/plan/existe : ADMIN, OPERATEUR
+GET api/Operateur/poste/{posteCode}/machines : ADMIN, OPERATEUR
+GET api/Operateur/postes : ADMIN, OPERATEUR
+GET api/Operateur/tracabilite/{execControleOfId:guid} : ADMIN, OPERATEUR
+GET api/Operateur/tracabilite/{execControleOfId:guid}/search-lots : ADMIN, OPERATEUR
+GET api/Operateur/tracabilite/{execControleOfId:guid}/validate-lot : ADMIN, OPERATEUR
+GET api/Operateur/verif-machine/statut/{statutId:guid} : ADMIN, OPERATEUR
+GET api/PlanFabrication : ADMIN, RESPONSABLE_DI
+GET api/PlanFabrication/{id} : ADMIN, RESPONSABLE_DI
+GET api/admin/connection-log : ADMIN
+GET api/admin/dashboard : ADMIN
+GET api/admin/preassigned-roles : ADMIN
+GET api/admin/roles : ADMIN
+GET api/journaux/connexions : ADMIN
+GET api/journaux/connexions/export : ADMIN
+GET api/journaux/modifications : ADMIN
+GET api/journaux/modifications/export : ADMIN
+GET api/journaux/modifications/{id:long} : ADMIN
+GET api/journaux/objets : ADMIN
+GET api/admin/users : ADMIN
+GET api/auth/windows : (sans connexion)
+GET api/consultation/echantillonnage/{statutId:guid} : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/consultation/rc-poste/{statutId:guid} : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/consultation/registre/{statutId:guid} : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/consultation/verif-machine/{statutId:guid} : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/documents-echantillonnage/actif : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/documents-echantillonnage/{id} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/documents-externes : ADMIN, RESPONSABLE_QUALITE, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+GET api/documents-externes/commandes-clients/{numeroCommande} : ADMIN, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+GET api/documents-externes/types : ADMIN, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+GET api/documents-externes/{id:guid}/fichier : ADMIN, RESPONSABLE_QUALITE, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+GET api/droits/miens : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, MAGASINIER, SUPERVISEUR_QUALITE, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+GET api/droits/roles : ADMIN
+GET api/exec/encf/by-of/{numeroOf}/poste/{posteCode} : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/exec/encf/{id:guid} : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/hub/modeles : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/hub/plans : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/hub/statistiques : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/hub/structures : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/magasinier/bl/{numeroBl} : ADMIN, MAGASINIER
+GET api/magasinier/demandes : ADMIN, MAGASINIER
+GET api/magasinier/of/{numeroOf} : ADMIN, MAGASINIER
+GET api/operateur/of/{execControleOfId:guid}/assemblage/avancement : ADMIN, OPERATEUR
+GET api/operateur/of/{execControleOfId:guid}/poste/{posteCode}/verif-machines : ADMIN, OPERATEUR
+GET api/operateur/of/{execControleOfId:guid}/poste/{posteCode}/verif-machines/historique : ADMIN, OPERATEUR
+GET api/operateur/plan-assemblage/{statutId:guid}/resultats : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/rapports/demandes-modele : ADMIN, SUPERVISEUR_QUALITE
+GET api/rapports/documents : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-document/{documentId:guid} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-document/{documentId:guid}/excel : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-document/{documentId:guid}/fiche-vierge/excel : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-document/{documentId:guid}/fiche-vierge/pdf : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-document/{documentId:guid}/modele : ADMIN, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-document/{documentId:guid}/pdf : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-execution/{executionId:guid} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-execution/{executionId:guid}/excel : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-execution/{executionId:guid}/modele : ADMIN, SUPERVISEUR_QUALITE
+GET api/rapports/documents/par-execution/{executionId:guid}/pdf : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/{id:guid}/excel : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/documents/{id:guid}/pdf : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+GET api/rapports/formulaires : ADMIN, SUPERVISEUR_QUALITE
+GET api/rapports/modeles : ADMIN
+GET api/rapports/modeles/versions/{id:guid}/apercu : ADMIN
+GET api/rapports/modeles/versions/{id:guid}/fichier : ADMIN
+GET api/rapports/modeles/{code}/champs : ADMIN
+GET api/rapports/modeles/{code}/formulaires : ADMIN
+GET api/rapports/tracabilite/{numeroOf} : ADMIN, RESPONSABLE_QUALITE
+GET api/referentiels/article/{codeArticle} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/articles-sf/search : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/equipes : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/fabrication : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/formulaires/champs-application : ADMIN, SUPERVISEUR_QUALITE
+GET api/referentiels/formulaires/liste/{role} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/formulaires/role/{role} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/formulaires/roles : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/formulaires/{id:guid}/documents-actifs : ADMIN, SUPERVISEUR_QUALITE
+GET api/referentiels/formulaires/{id} : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/instruments : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/modeles-generiques/{id} : ADMIN, RESPONSABLE_DI, SUPERVISEUR_QUALITE
+GET api/referentiels/plans-nc : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+GET api/referentiels/verif-machine : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE
+POST api/Alertes/plan-manquant : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, OPERATEUR, MAGASINIER, SUPERVISEUR_QUALITE, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+POST api/Alertes/{id:guid}/resoudre : ADMIN, RESPONSABLE_DI
+POST api/Auth/forgot-password : (sans connexion)
+POST api/Auth/login : (sans connexion)
+POST api/Auth/logout : (sans connexion)
+POST api/Auth/refresh : (sans connexion)
+POST api/Auth/register : (sans connexion)
+POST api/Auth/reset-password : (sans connexion)
+POST api/Auth/setup-password : (sans connexion)
+POST api/Document : ADMIN, SUPERVISEUR_QUALITE
+POST api/Document/{id:guid}/version : ADMIN, SUPERVISEUR_QUALITE
+POST api/DocumentVerifMachine : ADMIN, SUPERVISEUR_QUALITE
+POST api/DocumentVerifMachine/nouvelle-version : ADMIN, SUPERVISEUR_QUALITE
+POST api/ExcelImport/controle-poste : ADMIN, SUPERVISEUR_QUALITE
+POST api/ExcelImport/plan : ADMIN, RESPONSABLE_DI, SUPERVISEUR_QUALITE
+POST api/ExcelImport/rccf : ADMIN, SUPERVISEUR_QUALITE
+POST api/ExcelImport/verif-machine : ADMIN, SUPERVISEUR_QUALITE
+POST api/ExecEchantillonnage/init/{execControleOfId:guid} : ADMIN, OPERATEUR
+POST api/ExecPlanAssemblage/{execControleOfId:guid}/resultat : ADMIN, OPERATEUR
+POST api/ExecRcPoste/{execControleDocumentStatutId:guid}/valider-equipe : ADMIN, OPERATEUR
+POST api/ExecRcPoste/{execControleOfId:guid}/cloturer-tous : ADMIN, OPERATEUR
+POST api/ExecRcPoste/{execControleOfId:guid}/nouveau-document : ADMIN, OPERATEUR
+POST api/ModeleFabrication : ADMIN, RESPONSABLE_DI
+POST api/ModeleFabrication/nouvelle-version : ADMIN, RESPONSABLE_DI
+POST api/Operateur/occurrence/{occurrenceId:guid}/repondre : ADMIN, OPERATEUR
+POST api/Operateur/of/start : ADMIN, OPERATEUR
+POST api/Operateur/of/start-assemblage : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/ajouter-postes : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/close : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/fin-poste : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/mettre-en-reglage : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/pause : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/reprendre : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/tranche/{trancheHoraire}/ignorer : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/tranche/{trancheHoraire}/reglage : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/verif-machine/cloturer-tous : ADMIN, OPERATEUR
+POST api/Operateur/of/{execControleOfId:guid}/verif-machine/init : ADMIN, OPERATEUR
+POST api/Operateur/tracabilite/ligne : ADMIN, OPERATEUR
+POST api/Operateur/tracabilite/ligne/{ligneId:guid}/annuler : ADMIN, OPERATEUR
+POST api/Operateur/tracabilite/{execControleOfId:guid}/confirmer : ADMIN, OPERATEUR
+POST api/Operateur/tracabilite/{execControleOfId:guid}/demandes-scan : ADMIN, OPERATEUR
+POST api/Operateur/verif-machine/save : ADMIN, OPERATEUR
+POST api/PlanFabrication : ADMIN, RESPONSABLE_DI
+POST api/PlanFabrication/nouvelle-version : ADMIN, RESPONSABLE_DI
+POST api/PlanFabrication/{id}/upgrade : ADMIN, RESPONSABLE_DI
+POST api/admin/users/{matricule}/account : ADMIN
+POST api/admin/users/{matricule}/approve : ADMIN
+POST api/admin/users/{matricule}/reject : ADMIN
+POST api/admin/users/{matricule}/resend-invitation : ADMIN
+POST api/admin/users/{matricule}/revoke-sessions : ADMIN
+POST api/admin/users/{matricule}/unlock : ADMIN
+POST api/documents-echantillonnage : ADMIN, SUPERVISEUR_QUALITE
+POST api/documents-echantillonnage/nouvelle-version : ADMIN, SUPERVISEUR_QUALITE
+POST api/documents-externes : ADMIN, SERVICE_ACHATS, SERVICE_COMMERCIAL, SERVICE_QUALITE, SERVICE_DI
+POST api/documents-externes/relances : ADMIN, RESPONSABLE_QUALITE
+POST api/exec/encf : ADMIN, OPERATEUR
+POST api/magasinier/expeditions : ADMIN, MAGASINIER
+POST api/magasinier/expeditions/{id:guid}/scans : ADMIN, MAGASINIER
+POST api/magasinier/expeditions/{id:guid}/terminer : ADMIN, MAGASINIER
+POST api/magasinier/preparations : ADMIN, MAGASINIER
+POST api/magasinier/preparations/{id:guid}/annuler : ADMIN, MAGASINIER
+POST api/magasinier/preparations/{id:guid}/scans : ADMIN, MAGASINIER
+POST api/magasinier/preparations/{id:guid}/terminer : ADMIN, MAGASINIER
+POST api/operateur/of/{execControleOfId:guid}/assemblage/demande-cloture : ADMIN, OPERATEUR
+POST api/operateur/of/{execControleOfId:guid}/assemblage/postes/{posteCode}/demarrer : ADMIN, OPERATEUR
+POST api/operateur/of/{execControleOfId:guid}/assemblage/reglage : ADMIN, OPERATEUR
+POST api/operateur/of/{execControleOfId:guid}/assemblage/terminer : ADMIN, OPERATEUR
+POST api/operateur/of/{execControleOfId:guid}/poste/{posteCode}/verif-machines : ADMIN, OPERATEUR
+POST api/operateur/verif-machine/{statutId:guid}/corriger : ADMIN, OPERATEUR
+POST api/operateur/verif-machine/{statutId:guid}/valider : ADMIN, OPERATEUR
+POST api/rapports/demandes-modele/{id:long}/annuler : ADMIN, SUPERVISEUR_QUALITE
+POST api/rapports/demandes-modele/{id:long}/traiter : ADMIN
+POST api/rapports/formulaires/{id:guid}/demande-modele : ADMIN, SUPERVISEUR_QUALITE
+POST api/rapports/modeles/versions/{id:guid}/changement-logo : ADMIN
+POST api/rapports/modeles/versions/{id:guid}/formulaire : ADMIN
+POST api/rapports/modeles/versions/{id:guid}/par-defaut : ADMIN
+POST api/rapports/modeles/versions/{id:guid}/revision : ADMIN
+POST api/rapports/modeles/{code}/versions : ADMIN
+POST api/referentiels/formulaires : ADMIN, SUPERVISEUR_QUALITE
+POST api/referentiels/formulaires/{id}/activer : ADMIN, SUPERVISEUR_QUALITE
+POST api/referentiels/modeles-generiques/nouvelle-version : ADMIN, SUPERVISEUR_QUALITE
+POST api/referentiels/periodicites : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+POST api/referentiels/piece-reference : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+PUT api/Document/{id:guid} : ADMIN, SUPERVISEUR_QUALITE
+PUT api/DocumentVerifMachine/{id} : ADMIN, SUPERVISEUR_QUALITE
+PUT api/ExecRcPoste/{execControleDocumentStatutId:guid} : ADMIN, OPERATEUR
+PUT api/ModeleFabrication/{id} : ADMIN, RESPONSABLE_DI
+PUT api/Operateur/assemblage-documents/{statutId:guid}/rouvrir : ADMIN, OPERATEUR
+PUT api/Operateur/assemblage-documents/{statutId:guid}/terminer : ADMIN, OPERATEUR
+PUT api/Operateur/of/{execControleOfId:guid}/machine/{machineCode}/terminer-tout : ADMIN, OPERATEUR
+PUT api/PlanFabrication/{id} : ADMIN, RESPONSABLE_DI
+PUT api/admin/preassigned-roles/{matricule} : ADMIN
+PUT api/admin/users/{matricule}/disabled : ADMIN
+PUT api/admin/users/{matricule}/role : ADMIN
+PUT api/documents-echantillonnage/{id} : ADMIN, SUPERVISEUR_QUALITE
+PUT api/documents-echantillonnage/{id}/activer : ADMIN, SUPERVISEUR_QUALITE
+PUT api/droits/roles/{role} : ADMIN
+POST api/droits/roles : ADMIN
+DELETE api/droits/roles/{role} : ADMIN
+PUT api/hub/modeles/{category}/{id}/statut : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+PUT api/hub/plans/{category}/{id}/statut : ADMIN, RESPONSABLE_DI, RESPONSABLE_QUALITE, SUPERVISEUR_QUALITE
+PUT api/referentiels/formulaires/role/{role} : ADMIN, SUPERVISEUR_QUALITE
+PUT api/referentiels/formulaires/{id:guid}/code : ADMIN, SUPERVISEUR_QUALITE
+PUT api/referentiels/modeles-generiques/{id} : ADMIN, SUPERVISEUR_QUALITE

@@ -17,37 +17,51 @@ public class UserAdministrationRepository : IUserAdministrationRepository
     }
 
     /// <summary>Ligne lue en base ; le statut est déduit ensuite (même règle pour la liste et le filtre).</summary>
-    private sealed record LigneCompte(string Matricule, string NomComplet, string Email, string? RoleApp, string? RoleLabel, string? IntituleMetier,
-        string AccountStatus, DateTime? LockoutEndsAt, DateTime? DateCreation, DateTime? DateDerniereConnexion, int Sessions,
-        DateTime? ActivationTokenExpiresAt, string? ReviewedBy, DateTime? ReviewedAt, string? ReviewComment);
+    private sealed record LigneCompte(string Matricule, string NomComplet, string? Email, string? RoleApp, string? RoleLabel, string? RoleMetier,
+        string? AccountStatus, DateTime? LockoutEndsAt, DateTime? DateCreation, DateTime? DateDerniereConnexion, int Sessions,
+        DateTime? ActivationTokenExpiresAt, string? ReviewedBy, DateTime? ReviewedAt, string? ReviewComment, string? CompteWindows,
+        bool MotDePasseDefini, bool ActifErp);
 
     public async Task<PagedResult<UserAccountDto>> SearchUsersAsync(UserSearchCriteria criteria)
     {
         var maintenant = DateTime.Now;
-        var requete = _context.UtilisateursApps.AsNoTracking();
+        // Tous les employés actifs, avec leur compte s'ils en ont un ; un employé devenu inactif reste visible tant qu'il a un compte.
+        var requete = _context.Employes.AsNoTracking().Where(a => a.Actif || a.UtilisateursApp != null);
 
-        if (!string.IsNullOrWhiteSpace(criteria.Search))
-        {
-            var texte = criteria.Search.Trim();
-            requete = requete.Where(u => u.Matricule.Contains(texte) || u.NomComplet.Contains(texte) || u.Email.Contains(texte));
-        }
+        if (criteria.Matricule?.Trim() is { Length: > 0 } matricule)
+            requete = requete.Where(a => a.Matricule.Contains(matricule));
+        if (criteria.Name?.Trim() is { Length: > 0 } nom)
+            requete = requete.Where(a => a.Nom.Contains(nom));
+        if (criteria.WindowsAccount?.Trim() is { Length: > 0 } compteWindows)
+            requete = requete.Where(a => a.CompteWindows!.Contains(compteWindows));
         if (!string.IsNullOrWhiteSpace(criteria.Role))
-            requete = requete.Where(u => u.RoleApp == criteria.Role);
+            requete = requete.Where(a => a.UtilisateursApp != null
+                ? a.UtilisateursApp.Role!.Code == criteria.Role
+                : a.PreassignedRole!.Role.Code == criteria.Role);
+
+        requete = criteria.AuthMethod switch
+        {
+            MethodesConnexion.Windows => requete.Where(a => a.CompteWindows != null),
+            MethodesConnexion.Formulaire => requete.Where(a => a.UtilisateursApp != null && a.CompteWindows == null),
+            _ => requete
+        };
 
         requete = criteria.Status switch
         {
-            AccountStatuses.Locked => requete.Where(u => u.AccountStatus == AccountStates.Active && u.LockoutEndsAt > maintenant),
-            AccountStatuses.Active => requete.Where(u => u.AccountStatus == AccountStates.Active && (u.LockoutEndsAt == null || u.LockoutEndsAt <= maintenant)),
-            { Length: > 0 } statut => requete.Where(u => u.AccountStatus == statut),
+            AccountStatuses.NoAccount => requete.Where(a => a.UtilisateursApp == null),
+            AccountStatuses.Locked => requete.Where(a => a.UtilisateursApp!.AccountStatus == AccountStates.Active && a.UtilisateursApp.LockoutEndsAt > maintenant),
+            AccountStatuses.Active => requete.Where(a => a.UtilisateursApp!.AccountStatus == AccountStates.Active
+                && (a.UtilisateursApp.LockoutEndsAt == null || a.UtilisateursApp.LockoutEndsAt <= maintenant)),
+            { Length: > 0 } statut => requete.Where(a => a.UtilisateursApp!.AccountStatus == statut),
             _ => requete
         };
 
         var total = await requete.CountAsync();
-        // Demandes à traiter en tête, les plus anciennes d'abord ; puis les comptes par nom.
+        // Demandes à traiter en tête, les plus anciennes d'abord ; puis par matricule.
         var tri = requete
-            .OrderBy(u => u.AccountStatus == AccountStates.PendingApproval ? 0 : 1)
-            .ThenBy(u => u.AccountStatus == AccountStates.PendingApproval ? u.DateCreation : null)
-            .ThenBy(u => u.NomComplet);
+            .OrderBy(a => a.UtilisateursApp!.AccountStatus == AccountStates.PendingApproval ? 0 : 1)
+            .ThenBy(a => a.UtilisateursApp!.AccountStatus == AccountStates.PendingApproval ? a.UtilisateursApp.DateCreation : null)
+            .ThenBy(a => a.Matricule);
         var lignes = await Projeter(tri, maintenant)
             .Skip((criteria.Page - 1) * criteria.PageSize)
             .Take(criteria.PageSize)
@@ -59,7 +73,7 @@ public class UserAdministrationRepository : IUserAdministrationRepository
     public async Task<UserAccountDto?> GetUserAccountAsync(string matricule)
     {
         var maintenant = DateTime.Now;
-        var ligne = await Projeter(_context.UtilisateursApps.AsNoTracking().Where(u => u.Matricule == matricule), maintenant).FirstOrDefaultAsync();
+        var ligne = await Projeter(_context.Employes.AsNoTracking().Where(a => a.Matricule == matricule), maintenant).FirstOrDefaultAsync();
         return ligne == null ? null : VersDto(ligne, maintenant);
     }
 
@@ -70,11 +84,15 @@ public class UserAdministrationRepository : IUserAdministrationRepository
             .Select(r => new RoleDto(r.Code, r.Label))
             .ToListAsync();
 
-    public async Task<bool> IsActiveRoleAsync(string roleCode) =>
-        await _context.AppRoles.AnyAsync(r => r.Code == roleCode && r.Active);
-
-    public async Task<int> CountUsableAdminsAsync() =>
-        await _context.UtilisateursApps.CountAsync(u => u.RoleApp == RolesApp.Admin && u.AccountStatus == AccountStates.Active);
+    public async Task<List<string>> GetRolesDesGestionnairesAsync()
+    {
+        var gestion = Droits.GestionDesAcces.ToList();
+        return await _context.UtilisateursApps.AsNoTracking()
+            .Where(u => u.AccountStatus == AccountStates.Active && u.Employe.Actif
+                && u.Role!.RoleDroits.Count(d => gestion.Contains(d.Droit.Code)) == gestion.Count)
+            .Select(u => u.Role!.Code)
+            .ToListAsync();
+    }
 
     public async Task<AdminDashboardDto> GetDashboardAsync()
     {
@@ -115,8 +133,13 @@ public class UserAdministrationRepository : IUserAdministrationRepository
     public async Task<PagedResult<ConnectionLogEntryDto>> GetConnectionLogAsync(ConnectionLogCriteria criteria)
     {
         var requete = _context.JournalConnexions.AsNoTracking();
+        if (criteria.From is { } debut) requete = requete.Where(j => j.DateAction >= debut.Date);
+        if (criteria.To is { } fin) requete = requete.Where(j => j.DateAction < fin.Date.AddDays(1));
         if (!string.IsNullOrWhiteSpace(criteria.Matricule))
-            requete = requete.Where(j => j.Matricule == criteria.Matricule.Trim());
+        {
+            var personne = criteria.Matricule.Trim();
+            requete = requete.Where(j => j.Matricule == personne || _context.Employes.Any(e => e.Matricule == j.Matricule && e.Nom.Contains(personne)));
+        }
         if (!string.IsNullOrWhiteSpace(criteria.Action))
             requete = requete.Where(j => j.Action == criteria.Action);
 
@@ -127,8 +150,8 @@ public class UserAdministrationRepository : IUserAdministrationRepository
             .Take(criteria.PageSize)
             .Select(j => new ConnectionLogEntryDto(
                 j.DateAction, j.Matricule,
-                _context.UtilisateursApps.Where(u => u.Matricule == j.Matricule).Select(u => u.NomComplet).FirstOrDefault(),
-                j.Action, j.Details))
+                _context.Employes.Where(e => e.Matricule == j.Matricule).Select(e => e.Nom).FirstOrDefault(),
+                j.Action, j.Details, j.AdresseIp))
             .ToListAsync();
 
         return new PagedResult<ConnectionLogEntryDto>(lignes, total, criteria.Page, criteria.PageSize);
@@ -137,49 +160,55 @@ public class UserAdministrationRepository : IUserAdministrationRepository
     // ───────────── Rôles pré-attribués ─────────────
 
     public async Task<List<PreassignedRoleDto>> GetPreassignedRolesAsync() =>
-        await ProjeterPreattributions(_context.PreassignedRoles.AsNoTracking().OrderBy(p => p.MatriculeNavigation.Intusr0))
+        await ProjeterPreattributions(_context.PreassignedRoles.AsNoTracking().OrderBy(p => p.Employe.Nom))
             .ToListAsync();
 
     public async Task<PreassignedRoleDto?> GetPreassignedRoleDtoAsync(string matricule) =>
-        await ProjeterPreattributions(_context.PreassignedRoles.AsNoTracking().Where(p => p.Matricule == matricule))
+        await ProjeterPreattributions(_context.PreassignedRoles.AsNoTracking().Where(p => p.Employe.Matricule == matricule))
             .FirstOrDefaultAsync();
 
-    public async Task SavePreassignedRoleAsync(string matricule, string roleCode, string assignedBy)
+    public async Task SavePreassignedRoleAsync(int employeId, int roleId, string assignedBy)
     {
-        var ligne = await _context.PreassignedRoles.FirstOrDefaultAsync(p => p.Matricule == matricule);
+        var ligne = await _context.PreassignedRoles.FirstOrDefaultAsync(p => p.EmployeId == employeId);
         if (ligne == null)
         {
-            ligne = new PreassignedRole { Matricule = matricule };
+            ligne = new PreassignedRole { EmployeId = employeId };
             _context.PreassignedRoles.Add(ligne);
         }
-        ligne.RoleCode = roleCode;
+        ligne.RoleId = roleId;
         ligne.AssignedBy = assignedBy;
         ligne.AssignedAt = DateTime.Now;
         await _context.SaveChangesAsync();
     }
 
     public async Task<bool> DeletePreassignedRoleAsync(string matricule) =>
-        await _context.PreassignedRoles.Where(p => p.Matricule == matricule).ExecuteDeleteAsync() > 0;
+        await _context.PreassignedRoles.Where(p => p.Employe.Matricule == matricule).ExecuteDeleteAsync() > 0;
 
     private static IQueryable<PreassignedRoleDto> ProjeterPreattributions(IQueryable<PreassignedRole> requete) =>
         requete.Select(p => new PreassignedRoleDto(
-            p.Matricule, p.MatriculeNavigation.Intusr0, p.MatriculeNavigation.Addeml0, p.MatriculeNavigation.Codmet0,
-            p.RoleCode, p.RoleCodeNavigation.Label, p.AssignedBy, p.AssignedAt));
+            p.Employe.Matricule, p.Employe.Nom, p.Employe.Email, p.Employe.RoleMetier,
+            p.Role.Code, p.Role.Label, p.AssignedBy, p.AssignedAt));
 
-    private static IQueryable<LigneCompte> Projeter(IQueryable<UtilisateursApp> requete, DateTime maintenant) =>
-        requete.Select(u => new LigneCompte(
-            u.Matricule, u.NomComplet, u.Email, u.RoleApp, u.RoleAppNavigation != null ? u.RoleAppNavigation.Label : null, u.IntituleMetier,
-            u.AccountStatus, u.LockoutEndsAt, u.DateCreation, u.DateDerniereConnexion,
-            u.RefreshTokens.Count(rt => rt.EstRevoque != true && rt.DateExpiration > maintenant),
-            u.ActivationTokenExpiresAt, u.ReviewedBy, u.ReviewedAt, u.ReviewComment));
+    private static IQueryable<LigneCompte> Projeter(IQueryable<Employe> requete, DateTime maintenant) =>
+        requete.Select(a => new LigneCompte(
+            a.Matricule, a.Nom, a.Email,
+            a.UtilisateursApp != null ? a.UtilisateursApp.Role!.Code : a.PreassignedRole!.Role.Code,
+            a.UtilisateursApp != null ? a.UtilisateursApp.Role!.Label : a.PreassignedRole!.Role.Label,
+            a.RoleMetier,
+            a.UtilisateursApp!.AccountStatus, a.UtilisateursApp.LockoutEndsAt, a.UtilisateursApp.DateCreation, a.UtilisateursApp.DateDerniereConnexion,
+            a.UtilisateursApp.RefreshTokens.Count(rt => rt.EstRevoque != true && rt.DateExpiration > maintenant),
+            a.UtilisateursApp.ActivationTokenExpiresAt, a.UtilisateursApp.ReviewedBy, a.UtilisateursApp.ReviewedAt, a.UtilisateursApp.ReviewComment,
+            a.CompteWindows, a.UtilisateursApp.MotDePasseHash != null, a.Actif));
 
     private static UserAccountDto VersDto(LigneCompte l, DateTime maintenant)
     {
         // Le verrouillage (temporaire) ne concerne qu'un compte actif ; il s'affiche à la place de « actif ».
-        var statut = l.AccountStatus == AccountStates.Active && l.LockoutEndsAt > maintenant ? AccountStatuses.Locked : l.AccountStatus;
+        var statut = l.AccountStatus == AccountStates.Active && l.LockoutEndsAt > maintenant ? AccountStatuses.Locked
+            : l.AccountStatus ?? AccountStatuses.NoAccount;
 
-        return new UserAccountDto(l.Matricule, l.NomComplet, l.Email, l.RoleApp, l.RoleLabel, l.IntituleMetier, statut,
+        return new UserAccountDto(l.Matricule, l.NomComplet, l.Email, l.RoleApp, l.RoleLabel, l.RoleMetier, statut,
             l.DateCreation, l.DateDerniereConnexion, statut == AccountStatuses.Locked ? l.LockoutEndsAt : null, l.Sessions,
-            l.AccountStatus == AccountStates.Invited ? l.ActivationTokenExpiresAt : null, l.ReviewedBy, l.ReviewedAt, l.ReviewComment);
+            l.AccountStatus == AccountStates.Invited ? l.ActivationTokenExpiresAt : null, l.ReviewedBy, l.ReviewedAt, l.ReviewComment, l.CompteWindows,
+            MethodesConnexion.Pour(l.CompteWindows, l.RoleApp), l.MotDePasseDefini, l.ActifErp);
     }
 }

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.DTOs.Rapports;
 using SopalTrace.Application.Interfaces.Rapports;
 using SopalTrace.Application.Services.Rapports;
@@ -20,12 +21,9 @@ namespace SopalTrace.Api.Controllers;
 [ApiController]
 public class RapportsController : ControllerBase
 {
-    // Rôles cumulés si posés sur la classe et la méthode : chaque action porte donc ses propres rôles.
+    // Droits cumulés si posés sur la classe et la méthode : chaque action porte donc ses propres droits.
     // Le superviseur qualité définit les formulaires ; l'administrateur leur envoie et rattache les modèles Excel
     // (fichiers techniques à champs {{…}}), y compris lors d'un changement de logo. Les deux suivent l'état des modèles.
-    private const string RolesGestion = RolesApp.Admin;
-    private const string RolesSuivi = RolesApp.Admin + "," + RolesApp.SuperviseurQualite;
-    private const string RolesConsultation = RolesApp.Admin + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite + "," + RolesApp.ResponsableDI;
     private const long TailleMaximaleEnvoi = 6 * 1024 * 1024;
 
     private readonly IModeleRapportService _modeles;
@@ -45,25 +43,25 @@ public class RapportsController : ControllerBase
 
     // ── Modèles ──────────────────────────────────────────────────────────
 
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Consulter)]
     [HttpGet("modeles")]
     public async Task<IActionResult> GetModeles() => Ok(new { success = true, data = await _modeles.GetModelesAsync() });
 
-    [Authorize(Roles = RolesSuivi)]
+    [Autoriser(Droits.Formulaires.Consulter, Droits.ModelesExcel.Consulter)]
     [HttpGet("formulaires")]
     public async Task<IActionResult> GetFormulairesParRole() => Ok(new { success = true, data = await _modeles.GetFormulairesParRoleAsync() });
 
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Consulter)]
     [HttpGet("modeles/{code}/formulaires")]
     public async Task<IActionResult> GetFormulaires(string code) => Ok(new { success = true, data = await _modeles.GetFormulairesAsync(code) });
 
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Consulter)]
     [HttpGet("modeles/{code}/champs")]
     public async Task<IActionResult> GetChamps(string code, [FromQuery] Guid? formulaireId) =>
         Ok(new { success = true, data = await _modeles.GetChampsAsync(code, formulaireId) });
 
     /// <summary>Envoie un nouveau fichier : enregistré en brouillon s'il est accepté, sinon refusé avec la liste des erreurs.</summary>
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Publier)]
     [HttpPost("modeles/{code}/versions")]
     [RequestSizeLimit(TailleMaximaleEnvoi)]
     public async Task<IActionResult> EnvoyerVersion(string code, IFormFile? fichier, [FromForm] string? commentaire, [FromForm] Guid? formulaireId)
@@ -82,17 +80,17 @@ public class RapportsController : ControllerBase
         return Ok(new { success = true, message, data = verification });
     }
 
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Consulter)]
     [HttpGet("modeles/versions/{id:guid}/fichier")]
     public async Task<IActionResult> TelechargerVersion(Guid id) => Fichier(await _modeles.TelechargerAsync(id));
 
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Consulter)]
     [HttpGet("modeles/versions/{id:guid}/apercu")]
     public async Task<IActionResult> Apercu(Guid id, [FromQuery] Guid? formulaireId) =>
         Fichier(await _modeles.ApercuAsync(id, formulaireId), enLigne: true);
 
     /// <summary>La version devient le modèle par défaut de son type (documents créés à partir de maintenant).</summary>
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Publier)]
     [HttpPost("modeles/versions/{id:guid}/par-defaut")]
     public async Task<IActionResult> PublierParDefaut(Guid id, [FromBody] PublicationRequest? requete)
     {
@@ -101,7 +99,7 @@ public class RapportsController : ControllerBase
     }
 
     /// <summary>Modèle conçu pour une version de formulaire (nouvelle structure), y compris pour ses documents déjà créés.</summary>
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Publier)]
     [HttpPost("modeles/versions/{id:guid}/formulaire")]
     public async Task<IActionResult> AffecterAuFormulaire(Guid id, [FromBody] PublicationRequest requete)
     {
@@ -112,7 +110,7 @@ public class RapportsController : ControllerBase
     }
 
     /// <summary>Révision (logo…) d'une version : pour les documents créés à partir de maintenant, partout où elle servait.</summary>
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Publier)]
     [HttpPost("modeles/versions/{id:guid}/revision")]
     public async Task<IActionResult> Reviser(Guid id, [FromBody] PublicationRequest requete)
     {
@@ -128,7 +126,7 @@ public class RapportsController : ControllerBase
     /// Nouveau logo pour les formulaires choisis : chaque formulaire utilisé passe à sa version suivante avec ce modèle,
     /// ses documents actifs sont archivés tels quels puis recréés en version suivante.
     /// </summary>
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Publier)]
     [HttpPost("modeles/versions/{id:guid}/changement-logo")]
     public async Task<IActionResult> ChangerLogo(Guid id, [FromBody] ChangementLogoRequest requete)
     {
@@ -140,13 +138,13 @@ public class RapportsController : ControllerBase
     // ── Demandes de modèle ───────────────────────────────────────────────
 
     /// <summary>Demandes de modèle (toutes, ou d'un état : PENDING, DONE, CANCELLED).</summary>
-    [Authorize(Roles = RolesSuivi)]
+    [Autoriser(Droits.Formulaires.Consulter, Droits.ModelesExcel.Consulter)]
     [HttpGet("demandes-modele")]
     public async Task<IActionResult> GetDemandes([FromQuery] string? statut) =>
         Ok(new { success = true, data = await _modeles.GetDemandesAsync(string.IsNullOrWhiteSpace(statut) ? null : statut.Trim().ToUpperInvariant()) });
 
     /// <summary>Superviseur qualité : demande un nouveau modèle (même version ou version suivante) pour une ligne de formulaire.</summary>
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Formulaires.DemanderModele)]
     [HttpPost("formulaires/{id:guid}/demande-modele")]
     public async Task<IActionResult> DemanderModele(Guid id, [FromBody] DemandeModeleRequest requete)
     {
@@ -154,7 +152,7 @@ public class RapportsController : ControllerBase
         return Ok(new { success = true, data = demande, message = "Demande envoyée à l'administrateur." });
     }
 
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Formulaires.DemanderModele)]
     [HttpPost("demandes-modele/{id:long}/annuler")]
     public async Task<IActionResult> AnnulerDemande(long id)
     {
@@ -163,7 +161,7 @@ public class RapportsController : ControllerBase
     }
 
     /// <summary>Administrateur : rattache le modèle qui satisfait la demande (le choix de version du superviseur s'applique).</summary>
-    [Authorize(Roles = RolesGestion)]
+    [Autoriser(Droits.ModelesExcel.Publier)]
     [HttpPost("demandes-modele/{id:long}/traiter")]
     public async Task<IActionResult> TraiterDemande(long id, [FromBody] TraitementDemandeRequest requete)
     {
@@ -174,13 +172,13 @@ public class RapportsController : ControllerBase
 
     // ── Documents mis en forme ───────────────────────────────────────────
 
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents")]
     public async Task<IActionResult> GetDocuments([FromQuery] string? categorie, [FromQuery] string? type, [FromQuery] string? recherche) =>
         Ok(new { success = true, data = await _generation.GetSourcesAsync(categorie, type, recherche) });
 
     /// <summary>Dossier d'un OF : ses documents internes et ses documents externes. Réservé au responsable qualité.</summary>
-    [Authorize(Roles = RolesApp.ResponsableQualite)]
+    [Autoriser(Droits.Tracabilite.DossierOf)]
     [HttpGet("tracabilite/{numeroOf}")]
     public async Task<IActionResult> GetTracabilite(string numeroOf, [FromServices] SopalTrace.Application.Services.IDocumentExterneService externes)
     {
@@ -192,65 +190,65 @@ public class RapportsController : ControllerBase
         return Ok(new { success = true, data = dossier });
     }
 
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-document/{documentId:guid}")]
     public async Task<IActionResult> GetEtat(Guid documentId) =>
         Ok(new { success = true, data = await _generation.GetEtatAsync(SourceRapport.Document(documentId)) });
 
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-execution/{executionId:guid}")]
     public async Task<IActionResult> GetEtatExecution(Guid executionId) =>
         Ok(new { success = true, data = await _generation.GetEtatAsync(SourceRapport.Execution(executionId)) });
 
     /// <summary>PDF du document avec son modèle (ou le modèle actuel), produit à la demande.</summary>
     /// <summary>Fiche vierge du document qualité (celle que rempliront les opérateurs), en PDF.</summary>
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-document/{documentId:guid}/fiche-vierge/pdf")]
     public async Task<IActionResult> FicheViergePdf(Guid documentId) => Fichier(await _generation.FicheViergeAsync(documentId, pdf: true), enLigne: true);
 
     /// <summary>Fiche vierge du document qualité, en Excel rempli.</summary>
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-document/{documentId:guid}/fiche-vierge/excel")]
     public async Task<IActionResult> FicheViergeExcel(Guid documentId) => Fichier(await _generation.FicheViergeAsync(documentId, pdf: false));
 
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-document/{documentId:guid}/pdf")]
     public async Task<IActionResult> PdfDocument(Guid documentId, [FromQuery] bool modeleActuel = false) =>
         Fichier(await _generation.ObtenirAsync(SourceRapport.Document(documentId), modeleActuel, pdf: true), enLigne: true);
 
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-execution/{executionId:guid}/pdf")]
     public async Task<IActionResult> PdfExecution(Guid executionId, [FromQuery] bool modeleActuel = false) =>
         Fichier(await _generation.ObtenirAsync(SourceRapport.Execution(executionId), modeleActuel, pdf: true), enLigne: true);
 
     /// <summary>Excel rempli du document.</summary>
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-document/{documentId:guid}/excel")]
     public async Task<IActionResult> ExcelDocument(Guid documentId, [FromQuery] bool modeleActuel = false) =>
         Fichier(await _generation.ObtenirAsync(SourceRapport.Document(documentId), modeleActuel, pdf: false));
 
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/par-execution/{executionId:guid}/excel")]
     public async Task<IActionResult> ExcelExecution(Guid executionId, [FromQuery] bool modeleActuel = false) =>
         Fichier(await _generation.ObtenirAsync(SourceRapport.Execution(executionId), modeleActuel, pdf: false));
 
     /// <summary>Fichier Excel du modèle qui met en forme le document (vide, avec ses champs).</summary>
-    [Authorize(Roles = RolesSuivi)]
+    [Autoriser(Droits.Formulaires.Consulter, Droits.ModelesExcel.Consulter)]
     [HttpGet("documents/par-document/{documentId:guid}/modele")]
     public async Task<IActionResult> ModeleDocument(Guid documentId, [FromQuery] bool modeleActuel = false) =>
         Fichier(await _generation.TelechargerModeleAsync(SourceRapport.Document(documentId), modeleActuel));
 
-    [Authorize(Roles = RolesSuivi)]
+    [Autoriser(Droits.Formulaires.Consulter, Droits.ModelesExcel.Consulter)]
     [HttpGet("documents/par-execution/{executionId:guid}/modele")]
     public async Task<IActionResult> ModeleExecution(Guid executionId, [FromQuery] bool modeleActuel = false) =>
         Fichier(await _generation.TelechargerModeleAsync(SourceRapport.Execution(executionId), modeleActuel));
 
     /// <summary>PDF ou Excel d'un document déjà produit (historique).</summary>
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/{id:guid}/pdf")]
     public async Task<IActionResult> TelechargerPdf(Guid id) => Fichier(await _generation.TelechargerAsync(id, pdf: true), enLigne: true);
 
-    [Authorize(Roles = RolesConsultation)]
+    [Autoriser(Droits.Tracabilite.Imprimer)]
     [HttpGet("documents/{id:guid}/excel")]
     public async Task<IActionResult> TelechargerExcel(Guid id) => Fichier(await _generation.TelechargerAsync(id, pdf: false));
 

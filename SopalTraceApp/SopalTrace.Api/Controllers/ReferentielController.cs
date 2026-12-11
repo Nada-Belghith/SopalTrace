@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.DTOs.QualityPlans.Referentiels;
 using SopalTrace.Application.Interfaces;
 using System.Threading.Tasks;
@@ -9,7 +10,8 @@ using SopalTrace.Api.Extensions;
 
 namespace SopalTrace.Api.Controllers;
 
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite + "," + RolesApp.Operateur)]
+[Autoriser(Droits.Documents.Consulter, Droits.ModelesFabrication.Consulter, Droits.PlansFabrication.Consulter, Droits.Structures.Consulter,
+    Droits.Formulaires.Consulter, Droits.ModelesExcel.Consulter, Droits.Execution.Operer)]
 [Route("api/referentiels")]
 [ApiController]
 public class ReferentielController : ControllerBase
@@ -80,7 +82,7 @@ public class ReferentielController : ControllerBase
     /// directement depuis le formulaire Verification Machine.
     /// </summary>
     [HttpPost("piece-reference")]
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Referentiels.Creer)]
     public async Task<IActionResult> CreatePieceReference([FromBody] CreatePieceReferenceDto request)
     {
         var result = await _referentielService.CreatePieceReferenceAsync(request);
@@ -117,7 +119,7 @@ public class ReferentielController : ControllerBase
     }
 
     [HttpPut("formulaires/role/{role}")]
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Structures.Modifier)]
     public async Task<IActionResult> UpdateFormulaireStructure(string role, [FromBody] UpdateFormulaireStructureDto request)
     {
         var newId = await _formulaireService.UpdateFormulaireStructureAsync(role, request.ConfigurationStructureJson);
@@ -137,13 +139,13 @@ public class ReferentielController : ControllerBase
 
     /// <summary>Listes du champ d'application d'un nouveau formulaire : familles, postes, machines, natures.</summary>
     [HttpGet("formulaires/champs-application")]
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Formulaires.Creer)]
     public async Task<IActionResult> ListesChampApplication() =>
         Ok(new { success = true, data = await _formulaireService.GetListesChampApplicationAsync() });
 
     /// <summary>Documents génériques en cours d'un formulaire : ceux qu'un changement de code ou de logo recrée (liste à confirmer).</summary>
     [HttpGet("formulaires/{id:guid}/documents-actifs")]
-    [Authorize(Roles = RolesApp.SuperviseurQualite + "," + RolesApp.Admin)]
+    [Autoriser(Droits.Formulaires.Consulter, Droits.ModelesExcel.Consulter)]
     public async Task<IActionResult> DocumentsActifsFormulaire(Guid id) =>
         Ok(new { success = true, data = await _formulaireService.GetDocumentsActifsAsync(id) });
 
@@ -152,7 +154,7 @@ public class ReferentielController : ControllerBase
     /// archivés tels quels, le nouveau formulaire reçoit les mêmes documents recréés (traçabilité code + version).
     /// </summary>
     [HttpPut("formulaires/{id:guid}/code")]
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Formulaires.Modifier)]
     public async Task<IActionResult> RenommerCodeFormulaire(Guid id, [FromBody] CodeFormulaireRequest request)
     {
         var changement = await _formulaireService.ChangerCodeAsync(id, request.Code, User.GetMatricule());
@@ -163,7 +165,7 @@ public class ReferentielController : ControllerBase
 
     /// <summary>Le superviseur qualité crée le formulaire d'un champ d'application (famille, poste, machine…).</summary>
     [HttpPost("formulaires")]
-    [Authorize(Roles = RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Formulaires.Creer)]
     public async Task<IActionResult> CreerFormulaire([FromBody] CreationFormulaireRequest request)
     {
         static string? Valeur(string? texte) => string.IsNullOrWhiteSpace(texte) ? null : texte.Trim();
@@ -174,7 +176,7 @@ public class ReferentielController : ControllerBase
     }
 
     [HttpPost("formulaires/{id}/activer")]
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Structures.Modifier)]
     public async Task<IActionResult> ActiverFormulaire(Guid id)
     {
         var result = await _formulaireService.ActiverFormulaireAsync(id);
@@ -182,8 +184,10 @@ public class ReferentielController : ControllerBase
         return Ok(new { success = true, message = "Formulaire activé avec succès." });
     }
 
+    // Une périodicité saisie dans un plan est créée à l'enregistrement de ce plan : le droit sur le plan suffit.
     [HttpPost("periodicites")]
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Referentiels.Creer, Droits.ModelesFabrication.Creer, Droits.ModelesFabrication.Modifier, Droits.PlansFabrication.Creer,
+        Droits.PlansFabrication.Modifier, Droits.PlansControle.Creer, Droits.PlansControle.Modifier)]
     public async Task<IActionResult> CreatePeriodicite([FromBody] CreatePeriodiciteDto request)
     {
         var result = await _referentielService.CreatePeriodiciteAsync(request);

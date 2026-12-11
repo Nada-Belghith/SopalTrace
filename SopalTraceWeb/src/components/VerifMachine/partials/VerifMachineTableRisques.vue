@@ -163,7 +163,7 @@
                   class="w-full text-xs text-center border border-slate-200 rounded p-1 uppercase text-slate-900 font-bold focus:border-slate-500 outline-none bg-white/50 disabled:border-transparent" :class="{ 'appearance-none': props.isReadOnly }">
                   <option value="">--</option>
                   <option v-for="pr in store.piecesReference" :key="pr.id" :value="pr.id">{{ pr.code }}</option>
-                  <option v-if="!props.isReadOnly" value="__ADD__" class="text-emerald-700 font-black">+ Ajouter...</option>
+                  <option v-if="!props.isReadOnly && peutCreerPiece" value="__ADD__" class="text-emerald-700 font-black">+ Ajouter...</option>
                 </select>
               </td>
             </template>
@@ -175,7 +175,7 @@
                   class="w-full text-xs text-center border rounded p-1 uppercase focus:border-slate-500 outline-none bg-transparent disabled:border-transparent" :class="{ 'appearance-none': props.isReadOnly }">
                   <option value="">--</option>
                   <option v-for="pr in store.piecesReference" :key="pr.id" :value="pr.id">{{ pr.code }}</option>
-                  <option v-if="!props.isReadOnly" value="__ADD__" class="text-emerald-700 font-black">+ Ajouter...</option>
+                  <option v-if="!props.isReadOnly && peutCreerPiece" value="__ADD__" class="text-emerald-700 font-black">+ Ajouter...</option>
                 </select>
               </td>
             </template>
@@ -195,7 +195,7 @@
                 class="w-full text-xs text-center border rounded p-1 text-slate-900 focus:border-slate-500 uppercase outline-none bg-transparent disabled:border-transparent" :class="{ 'appearance-none': props.isReadOnly }">
                 <option value="">--</option>
                 <option v-for="pr in store.fuitesEtalon" :key="pr.id" :value="pr.id">{{ pr.code }}</option>
-                <option v-if="!props.isReadOnly" value="__ADD__" class="text-emerald-700 font-black">+ Ajouter...</option>
+                <option v-if="!props.isReadOnly && peutCreerPiece" value="__ADD__" class="text-emerald-700 font-black">+ Ajouter...</option>
               </select>
             </td>
 
@@ -346,6 +346,7 @@ const emit = defineEmits(['add-piece']);
 
 const {
   store,
+  peutCreerPiece,
   strategy,
   hasFamilleHeaders,
   hasSubHeaders,

@@ -9,11 +9,11 @@ namespace SopalTrace.Application.Alertes;
 
 public class ManagerNotifsAlerteDefinition : IAlerteDefinition<NotifsManagerContexte>
 {
-    private readonly IErpService _erpService;
+    private readonly IEmployeRepository _employes;
 
-    public ManagerNotifsAlerteDefinition(IErpService erpService)
+    public ManagerNotifsAlerteDefinition(IEmployeRepository employes)
     {
-        _erpService = erpService;
+        _employes = employes;
     }
 
     public string TypeAlerte => "NOTIFS_10_RETARD";
@@ -25,7 +25,7 @@ public class ManagerNotifsAlerteDefinition : IAlerteDefinition<NotifsManagerCont
 
     public async Task<List<string>> ResoudreDestinatairesAsync(NotifsManagerContexte contexte)
     {
-        return await _erpService.GetEmailsByRoleAsync(CodesMetierErp.ManagerProduction);
+        return await _employes.GetEmailsParRoleMetierAsync(CodesMetierErp.ManagerProduction);
     }
 
     public string ConstruireSujet(NotifsManagerContexte contexte)

@@ -37,15 +37,15 @@ namespace SopalTrace.Domain.Tests.Entities
         [Fact]
         public void Acces_accorde_sans_role_refuse()
         {
-            var compte = new UtilisateursApp { Matricule = "77777" };
+            var compte = new UtilisateursApp { Employe = new Employe { Matricule = "77777", Actif = true } };
             var ex = Assert.Throws<RegleMetierException>(() => compte.PasserA(AccountStates.Invited));
-            Assert.Contains("rôle", ex.Message);
+            Assert.Contains("profil", ex.Message);
         }
 
         [Fact]
         public void Compte_actif_sans_mot_de_passe_refuse()
         {
-            var compte = new UtilisateursApp { Matricule = "77777", RoleApp = RolesApp.Operateur, AccountStatus = AccountStates.Invited };
+            var compte = new UtilisateursApp { Employe = new Employe { Matricule = "77777", Actif = true }, Role = new AppRole { Id = 1, Code = RolesApp.Operateur }, AccountStatus = AccountStates.Invited };
             Assert.Throws<RegleMetierException>(() => compte.PasserA(AccountStates.Active));
             compte.MotDePasseHash = "hash";
             compte.PasserA(AccountStates.Active);
@@ -55,7 +55,7 @@ namespace SopalTrace.Domain.Tests.Entities
         [Fact]
         public void Transition_interdite_message_explicite()
         {
-            var compte = new UtilisateursApp { Matricule = "55555", RoleApp = RolesApp.Operateur, AccountStatus = AccountStates.Active, MotDePasseHash = "h" };
+            var compte = new UtilisateursApp { Employe = new Employe { Matricule = "55555", Actif = true }, Role = new AppRole { Id = 1, Code = RolesApp.Operateur }, AccountStatus = AccountStates.Active, MotDePasseHash = "h" };
             var ex = Assert.Throws<RegleMetierException>(() => compte.PasserA(AccountStates.Rejected));
             Assert.Contains("actif", ex.Message);
             Assert.Contains("demande refusée", ex.Message);

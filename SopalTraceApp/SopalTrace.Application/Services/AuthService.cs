@@ -13,7 +13,6 @@ public class AuthService : IAuthService
 {
     /// <summary>Tentatives de saisie du code de récupération (mot de passe oublié).</summary>
     private const int MaxTentativesCode = 5;
-    private const int DureeSessionJours = 7;
 
     /// <summary>Délai minimal avant qu'une nouvelle inscription renvoie un lien d'activation encore valable.</summary>
     private static readonly TimeSpan DelaiRenvoiInvitation = TimeSpan.FromMinutes(15);
@@ -21,20 +20,22 @@ public class AuthService : IAuthService
     /// <summary>Empreinte BCrypt d'un mot de passe quelconque : un matricule inconnu coûte le même temps de vérification qu'un connu.</summary>
     private const string EmpreinteFactice = "$2a$11$5KSlHmpZivVdH6OGivIAfeNvT7RICw8InLlbEiIFb1LYFdzgJbm62";
 
-    private readonly IErpService _erpService;
+    private readonly IEmployeRepository _employes;
     private readonly IUserRepository _userRepository;
     private readonly IJournalConnexionRepository _journalRepository;
     private readonly ISecurityService _securityService;
     private readonly IEmailService _emailService;
     private readonly IUserSessionValidator _sessionValidator;
     private readonly AuthSettings _settings;
+    private readonly AuthWindowsSettings _windowsSettings;
     private readonly ILogger<AuthService> _logger;
 
-    public AuthService(IErpService erpService, IUserRepository userRepository, IJournalConnexionRepository journalRepository,
+    public AuthService(IEmployeRepository employes, IUserRepository userRepository, IJournalConnexionRepository journalRepository,
         ISecurityService securityService, IEmailService emailService, IUserSessionValidator sessionValidator,
-        AuthSettings settings, ILogger<AuthService> logger)
+        AuthSettings settings, ILogger<AuthService> logger, AuthWindowsSettings? windowsSettings = null)
     {
-        _erpService = erpService;
+        _windowsSettings = windowsSettings ?? new AuthWindowsSettings();
+        _employes = employes;
         _userRepository = userRepository;
         _journalRepository = journalRepository;
         _securityService = securityService;
@@ -61,8 +62,8 @@ public class AuthService : IAuthService
         var email = request.Email.Trim();
         _logger.LogInformation("Demande d'accès pour le matricule {Matricule}", matricule);
 
-        var employe = await _erpService.GetEmployeByMatriculeAsync(matricule);
-        if (employe == null || !employe.EstActif)
+        var employe = await _employes.GetActifAsync(matricule);
+        if (employe == null)
         {
             await _journalRepository.LogActionAsync(matricule, "INSCRIPTION_REFUSEE", "Matricule inconnu ou inactif dans l'ERP");
             return;
@@ -77,7 +78,7 @@ public class AuthService : IAuthService
         }
 
         // Boîte partagée par plusieurs employés : celui qui la lit pourrait activer le compte d'un autre.
-        if (await _erpService.CountActiveEmployeesWithEmailAsync(emailErp) > 1)
+        if (await _employes.EstEmailPartageAsync(emailErp))
         {
             await _journalRepository.LogActionAsync(matricule, "INSCRIPTION_REFUSEE", "E-mail ERP partagé par plusieurs employés");
             return;
@@ -90,37 +91,23 @@ public class AuthService : IAuthService
             await TraiterNouvelleDemandeAsync(existant, maintenant);
             return;
         }
-        if (await _userRepository.ExistsByEmailAsync(emailErp))
-        {
-            await _journalRepository.LogActionAsync(matricule, "INSCRIPTION_REFUSEE", "E-mail déjà utilisé par un autre compte");
-            return;
-        }
 
-        var user = new UtilisateursApp
-        {
-            Id = Guid.NewGuid(),
-            Matricule = employe.Matricule,
-            NomComplet = employe.NomComplet,
-            Email = emailErp,
-            IntituleMetier = employe.IntituleMetier,
-            SecurityStamp = Guid.NewGuid(),
-            DateCreation = maintenant
-        };
+        var user = UtilisateursApp.Pour(employe, maintenant);
 
         var preattribution = await _userRepository.GetPreassignedRoleAsync(employe.Matricule);
         string? jeton = null;
-        if (preattribution?.RoleCodeNavigation?.Active == true)
+        if (preattribution?.Role?.Active == true)
         {
-            user.RoleApp = preattribution.RoleCode;
+            user.AttribuerRole(preattribution.Role);
             user.ReviewedBy = preattribution.AssignedBy;
             user.ReviewedAt = maintenant;
-            user.ReviewComment = "Rôle pré-attribué avant l'inscription";
+            user.ReviewComment = "Profil pré-attribué avant l'inscription";
             jeton = InvitationsCompte.Preparer(user, _settings, maintenant);
         }
         else
         {
-            // Simple proposition pour l'administrateur : le code métier de l'ERP ne donne aucun droit à lui seul.
-            user.RoleApp = RolesApp.TousLesRolesAutorises.Contains(employe.CodeMetier) ? employe.CodeMetier : null;
+            // Simple proposition pour l'administrateur : le rôle métier de l'ERP ne donne aucun droit à lui seul.
+            if (employe.RoleMetier != null && await _userRepository.GetActiveRoleAsync(employe.RoleMetier) is { } roleErp) user.AttribuerRole(roleErp);
         }
 
         if (!await _userRepository.TryAddUserAsync(user, jeton != null ? preattribution : null))
@@ -132,13 +119,13 @@ public class AuthService : IAuthService
         if (jeton != null)
         {
             await _journalRepository.LogActionAsync(user.Matricule, "INSCRIPTION",
-                $"Rôle pré-attribué {user.RoleApp} par {user.ReviewedBy} : lien d'activation envoyé");
+                $"Profil pré-attribué {user.RoleApp} par {user.ReviewedBy} : lien d'activation envoyé");
             await InvitationsCompte.EnvoyerAsync(user, jeton, _settings, _emailService, _journalRepository, _logger);
             return;
         }
 
         await _journalRepository.LogActionAsync(user.Matricule, "INSCRIPTION", "Demande d'accès en attente de validation");
-        await InvitationsCompte.EssayerAsync(() => _emailService.SendAccessRequestReceivedEmailAsync(user.Email, user.NomComplet),
+        await InvitationsCompte.EssayerAsync(() => _emailService.SendAccessRequestReceivedEmailAsync(emailErp, user.NomComplet),
             user.Matricule, "accusé de réception", _journalRepository, _logger);
         await NotifierAdministrateursAsync(user);
     }
@@ -167,7 +154,7 @@ public class AuthService : IAuthService
             case AccountStates.Active:
                 await _journalRepository.LogActionAsync(user.Matricule, "INSCRIPTION_DOUBLON", "Compte déjà actif : e-mail d'information envoyé");
                 await InvitationsCompte.EssayerAsync(
-                    () => _emailService.SendAccountAlreadyExistsEmailAsync(user.Email, user.NomComplet, _settings.LoginLink),
+                    () => _emailService.SendAccountAlreadyExistsEmailAsync(user.Email!, user.NomComplet, _settings.LoginLink),
                     user.Matricule, "compte déjà existant", _journalRepository, _logger);
                 break;
 
@@ -184,11 +171,11 @@ public class AuthService : IAuthService
 
     private async Task NotifierAdministrateursAsync(UtilisateursApp demandeur)
     {
-        foreach (var email in await _userRepository.GetEmailsByRoleAsync(RolesApp.Admin))
+        foreach (var email in await _userRepository.GetEmailsByDroitAsync(Droits.Utilisateurs.Creer))
         {
             await InvitationsCompte.EssayerAsync(
                 () => _emailService.SendAccessRequestToAdminEmailAsync(email, demandeur.NomComplet, demandeur.Matricule,
-                    demandeur.IntituleMetier ?? string.Empty, _settings.PendingRequestsLink),
+                    demandeur.Employe.RoleMetier ?? string.Empty, _settings.PendingRequestsLink),
                 demandeur.Matricule, "notification administrateur", _journalRepository, _logger);
         }
     }
@@ -256,10 +243,18 @@ public class AuthService : IAuthService
             throw new AccountDisabledException();
         }
 
-        if (!await EstActifDansErpAsync(user.Matricule))
+        if (!user.Employe.Actif)
         {
             await _journalRepository.LogActionAsync(user.Matricule, "CONNEXION_ECHEC", "Employé inactif dans l'ERP");
             throw new AccountDisabledException();
+        }
+
+        // Compte lié à une session Windows : pas de formulaire (sauf administrateur). Vérifié après le mot de passe, pour
+        // ne rien révéler à un tiers, et seulement si la connexion Windows est activée, sinon personne n'entrerait.
+        if (_windowsSettings.Active && !MethodesConnexion.FormulaireAutorise(user.CompteWindows, user.RoleApp))
+        {
+            await _journalRepository.LogActionAsync(user.Matricule, "CONNEXION_ECHEC", "Formulaire refusé : compte lié à une session Windows");
+            throw new ConnexionWindowsRequiseException();
         }
 
         user.FailedLoginCount = 0;
@@ -305,10 +300,17 @@ public class AuthService : IAuthService
             throw new InvalidTokenException();
 
         // Le compte a pu être désactivé (ici ou dans l'ERP) depuis la connexion.
-        if (!AccountStates.PeutSeConnecter(user.AccountStatus) || !await EstActifDansErpAsync(user.Matricule))
+        if (!AccountStates.PeutSeConnecter(user.AccountStatus) || !user.Employe.Actif)
         {
             await FermerToutesLesSessionsAsync(user);
             throw new AccountDisabledException();
+        }
+
+        // Compte lié à une session Windows : aucun JWT. Concerne les sessions ouvertes avant que le compte le devienne.
+        if (_windowsSettings.Active && !MethodesConnexion.FormulaireAutorise(user.CompteWindows, user.RoleApp))
+        {
+            await FermerToutesLesSessionsAsync(user);
+            throw new InvalidTokenException();
         }
 
         await _userRepository.RevokeRefreshTokenAsync(jeton);
@@ -325,6 +327,7 @@ public class AuthService : IAuthService
         if (user == null) return;
 
         await _userRepository.RevokeAllTokensForUserAsync(user.Id);
+        _sessionValidator.Invalidate(user.Id);
         await _journalRepository.LogActionAsync(user.Matricule, "DECONNEXION", "Succès");
     }
 
@@ -346,7 +349,7 @@ public class AuthService : IAuthService
         user.NombreTentativesCode = 0;
         await _userRepository.UpdateUserAsync(user);
 
-        await _emailService.SendResetCodeEmailAsync(user.Email, code);
+        await _emailService.SendResetCodeEmailAsync(request.Email, code);
         await _journalRepository.LogActionAsync(user.Matricule, "MOT_DE_PASSE_OUBLIE", "Code de récupération envoyé");
     }
 
@@ -390,24 +393,11 @@ public class AuthService : IAuthService
 
     // ───────────────────────────── Outils ─────────────────────────────
 
-    /// <summary>Appelé seulement pour un compte ACTIVE, qui a toujours un rôle (contrainte CK_UtilisateursApp_RoleRequired).</summary>
-    private async Task<(AuthResponseDto, string)> OuvrirSessionAsync(UtilisateursApp user)
-    {
-        var role = user.RoleApp ?? throw new AccountDisabledException();
-        string token = _securityService.GenerateJwtToken(user.Id.ToString(), user.Matricule, role, user.SecurityStamp);
-        string refreshToken = _securityService.GenerateRefreshToken();
-        await _userRepository.AddRefreshTokenAsync(user.Id, refreshToken, DateTime.Now.AddDays(DureeSessionJours));
-        return (new AuthResponseDto(token, user.NomComplet, role), refreshToken);
-    }
+    private Task<(AuthResponseDto Response, string RefreshToken)> OuvrirSessionAsync(UtilisateursApp user) =>
+        SessionsUtilisateur.OuvrirAsync(user, _securityService, _userRepository);
 
     private Task FermerToutesLesSessionsAsync(UtilisateursApp user) =>
         SessionsUtilisateur.FermerAsync(user, _userRepository, _sessionValidator);
-
-    private async Task<bool> EstActifDansErpAsync(string matricule)
-    {
-        var employe = await _erpService.GetEmployeByMatriculeAsync(matricule);
-        return employe?.EstActif == true;
-    }
 
     private static int MinutesRestantes(DateTime fin, DateTime maintenant) =>
         Math.Max(1, (int)Math.Ceiling((fin - maintenant).TotalMinutes));

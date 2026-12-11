@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Api.Extensions;
 using SopalTrace.Application.DTOs.Execution.Operateur;
 using SopalTrace.Application.Interfaces.Execution;
@@ -14,7 +14,7 @@ namespace SopalTrace.Api.Controllers.Execution;
 /// <summary>Vérifications machine d'un poste d'assemblage : machines à vérifier, validation par moment, historique.</summary>
 [ApiController]
 [Route("api/operateur")]
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur)]
+[Autoriser(Droits.Execution.Operer)]
 public class VerifMachinePosteController : ControllerBase
 {
     private const string Periodicite = "^(DEMARRAGE|APRES_PAUSE|FIN_POSTE)$";

@@ -16,9 +16,11 @@ public class UserSessionValidator : IUserSessionValidator
 
     private readonly SopalTraceDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IMemoireAccesWindows _memoireWindows;
 
-    public UserSessionValidator(SopalTraceDbContext context, IMemoryCache cache)
+    public UserSessionValidator(SopalTraceDbContext context, IMemoryCache cache, IMemoireAccesWindows memoireWindows)
     {
+        _memoireWindows = memoireWindows;
         _context = context;
         _cache = cache;
     }
@@ -35,7 +37,7 @@ public class UserSessionValidator : IUserSessionValidator
             return await _context.UtilisateursApps
                 .AsNoTracking()
                 .Where(u => u.Id == userId)
-                .Select(u => new EtatCompte(u.AccountStatus == AccountStates.Active, u.SecurityStamp, u.RoleApp))
+                .Select(u => new EtatCompte(u.AccountStatus == AccountStates.Active && u.Employe.Actif, u.SecurityStamp, u.Role!.Code))
                 .FirstOrDefaultAsync();
         });
 
@@ -43,7 +45,11 @@ public class UserSessionValidator : IUserSessionValidator
         return etat != null && etat.Utilisable && etat.SecurityStamp == tampon && etat.Role == role;
     }
 
-    public void Invalidate(Guid userId) => _cache.Remove(Cle(userId));
+    public void Invalidate(Guid userId)
+    {
+        _cache.Remove(Cle(userId));
+        _memoireWindows.Oublier(userId);
+    }
 
     private static string Cle(Guid userId) => $"session:{userId}";
 }

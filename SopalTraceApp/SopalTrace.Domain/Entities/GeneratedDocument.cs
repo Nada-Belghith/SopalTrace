@@ -33,5 +33,5 @@ public partial class GeneratedDocument
 
     public virtual ReportTemplateVersion ReportTemplateVersion { get; set; } = null!;
 
-    public virtual Autili? RequestedByNavigation { get; set; }
+    public virtual Employe? RequestedByNavigation { get; set; }
 }

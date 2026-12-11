@@ -53,7 +53,7 @@ public partial class DocumentEntete
 
     public byte[] RowVersion { get; set; } = null!;
 
-    public virtual Autili CreeParNavigation { get; set; } = null!;
+    public virtual Employe CreeParNavigation { get; set; } = null!;
 
     public virtual ICollection<DocumentLigne> DocumentLignes { get; set; } = new List<DocumentLigne>();
 
@@ -77,7 +77,7 @@ public partial class DocumentEntete
 
     public virtual Machine? MachineCodeNavigation { get; set; }
 
-    public virtual Autili? ModifieParNavigation { get; set; }
+    public virtual Employe? ModifieParNavigation { get; set; }
 
     public virtual NatureArticle? NatureArticleCodeNavigation { get; set; }
 

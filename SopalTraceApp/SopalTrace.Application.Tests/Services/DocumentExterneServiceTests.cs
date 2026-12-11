@@ -107,18 +107,18 @@ public class DocumentExterneServiceTests
     [Fact]
     public async Task GetTypes_SeulementCeuxDuServiceAvecLeursNumerosDansLOrdreDuNom()
     {
-        var types = await _service.GetTypesAsync(RolesApp.ServiceQualite);
+        var types = await _service.GetTypesAsync(RolesApp.ServiceQualite, tousLesTypes: false);
 
         Assert.Equal(new[] { TypesDocumentExterne.RapportControle, TypesDocumentExterne.CertificatConformite, TypesDocumentExterne.RapportProduitFini },
             types.Select(t => t.Code));
         Assert.Equal(new[] { ChampsDocumentExterne.CodeArticle, ChampsDocumentExterne.NumeroCommandeFournisseur }, types[1].Champs.Select(c => c.Code));
-        var commercial = await _service.GetTypesAsync(RolesApp.ServiceCommercial);
+        var commercial = await _service.GetTypesAsync(RolesApp.ServiceCommercial, tousLesTypes: false);
         // BL : n° du BL (dans le nom) et commande Sage (hors du nom) ; la référence client est reprise de la commande.
         Assert.Equal(new[] { (ChampsDocumentExterne.NumeroBl, true), (ChampsDocumentExterne.NumeroCommande, false) },
             commercial[0].Champs.Select(c => (c.Code, c.DansLeNom)));
         Assert.True(commercial[0].ReferenceClientDeLaCommande);
         Assert.Equal(new[] { FormatsChamp.Reference }, commercial[1].Champs.Select(c => c.Format));
-        Assert.Equal(new[] { TypesDocumentExterne.PlanDefinitionProduitFini }, (await _service.GetTypesAsync(RolesApp.ServiceDI)).Select(t => t.Code));
+        Assert.Equal(new[] { TypesDocumentExterne.PlanDefinitionProduitFini }, (await _service.GetTypesAsync(RolesApp.ServiceDI, tousLesTypes: false)).Select(t => t.Code));
     }
 
     // ── Dépôt ──
@@ -129,7 +129,7 @@ public class DocumentExterneServiceTests
         var demande = Rapport();
         demande.CodeArticle = "ECROU-001";   // non exigé par un rapport de contrôle
 
-        var document = await _service.DeposerAsync(demande, RolesApp.ServiceQualite);
+        var document = await _service.DeposerAsync(demande, RolesApp.ServiceQualite, tousLesTypes: false);
 
         Assert.Equal("RC1", _ajoute!.ControlReportNumber);
         Assert.Equal("CF1", _ajoute.SupplierOrderNumber);
@@ -144,7 +144,7 @@ public class DocumentExterneServiceTests
     [Fact]
     public async Task Deposer_TypeDUnAutreService_Refuse()
     {
-        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Rapport(), RolesApp.ServiceAchats));
+        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Rapport(), RolesApp.ServiceAchats, tousLesTypes: false));
         Assert.Contains("autre service", ex.Message);
     }
 
@@ -153,7 +153,7 @@ public class DocumentExterneServiceTests
     [InlineData("RC 1/2", "lettres, chiffres")]
     public async Task Deposer_NumeroManquantOuInvalide_Refuse(string numero, string message)
     {
-        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Rapport(numero), RolesApp.ServiceQualite));
+        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Rapport(numero), RolesApp.ServiceQualite, tousLesTypes: false));
         Assert.Contains(message, ex.Message);
     }
 
@@ -161,14 +161,14 @@ public class DocumentExterneServiceTests
     public async Task Deposer_CommandeInconnueDeSage_Refuse()
     {
         _depot.Setup(d => d.CommandeFournisseurExisteAsync("CF9")).ReturnsAsync(false);
-        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Rapport(commande: "cf9"), RolesApp.ServiceQualite));
+        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Rapport(commande: "cf9"), RolesApp.ServiceQualite, tousLesTypes: false));
         Assert.Contains("inconnue de Sage", ex.Message);
     }
 
     [Fact]
     public async Task Deposer_BcClient_ReferenceRepriseTelleQueDansSage()
     {
-        var document = await _service.DeposerAsync(Commercial(TypesDocumentExterne.CommandeClient, null, "  oa 044803 "), RolesApp.ServiceCommercial);
+        var document = await _service.DeposerAsync(Commercial(TypesDocumentExterne.CommandeClient, null, "  oa 044803 "), RolesApp.ServiceCommercial, tousLesTypes: false);
 
         Assert.Equal("OA 044803", _ajoute!.CustomerOrderReference);
         Assert.Equal("OA_044803.pdf", document.NomFichier);
@@ -178,9 +178,9 @@ public class DocumentExterneServiceTests
     public async Task Deposer_ReferenceClientInconnueOuCaractereInterdit_Refuse()
     {
         var demande = Commercial(TypesDocumentExterne.CommandeClient, null, "REF-9");
-        Assert.Contains("dans Sage", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceCommercial))).Message);
+        Assert.Contains("dans Sage", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceCommercial, tousLesTypes: false))).Message);
         demande.ReferenceCommandeClient = "OA*044803";
-        Assert.Contains("interdits", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceCommercial))).Message);
+        Assert.Contains("interdits", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceCommercial, tousLesTypes: false))).Message);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class DocumentExterneServiceTests
         var demande = Bl("bl1", "sopcov-1");
         demande.ReferenceCommandeClient = "saisie ignorée";
 
-        var document = await _service.DeposerAsync(demande, RolesApp.ServiceCommercial);
+        var document = await _service.DeposerAsync(demande, RolesApp.ServiceCommercial, tousLesTypes: false);
 
         Assert.Equal(("SOPCOV-1", "OA 044803"), (_ajoute!.SalesOrderNumber, _ajoute.CustomerOrderReference));
         Assert.Equal("BL1-OA_044803.pdf", document.NomFichier);
@@ -199,10 +199,10 @@ public class DocumentExterneServiceTests
     public async Task Deposer_Bl_CommandeInconnueSansReferenceOuAutreQueSage_Refuse()
     {
         Assert.Contains("inconnue de Sage", (await Assert.ThrowsAsync<RegleMetierException>(() =>
-            _service.DeposerAsync(Bl("BL1", "SOPCOV-9"), RolesApp.ServiceCommercial))).Message);
+            _service.DeposerAsync(Bl("BL1", "SOPCOV-9"), RolesApp.ServiceCommercial, tousLesTypes: false))).Message);
         Assert.Contains("pas de référence client", (await Assert.ThrowsAsync<RegleMetierException>(() =>
-            _service.DeposerAsync(Bl("BL1", "SOPCOV-2"), RolesApp.ServiceCommercial))).Message);
-        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Bl("BL1", "SOPCOV-3"), RolesApp.ServiceCommercial));
+            _service.DeposerAsync(Bl("BL1", "SOPCOV-2"), RolesApp.ServiceCommercial, tousLesTypes: false))).Message);
+        var ex = await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(Bl("BL1", "SOPCOV-3"), RolesApp.ServiceCommercial, tousLesTypes: false));
         Assert.Contains("livre la commande SOPCOV-1", ex.Message);
     }
 
@@ -211,10 +211,10 @@ public class DocumentExterneServiceTests
     {
         var demande = Rapport();
         demande.Contenu = Encoding.ASCII.GetBytes("PK\u0003\u0004 classeur");
-        Assert.Contains("PDF", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceQualite))).Message);
+        Assert.Contains("PDF", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceQualite, tousLesTypes: false))).Message);
 
         demande.Contenu = Pdf.Concat(new byte[1024 * 1024]).ToArray();
-        Assert.Contains("1 Mo", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceQualite))).Message);
+        Assert.Contains("1 Mo", (await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceQualite, tousLesTypes: false))).Message);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class DocumentExterneServiceTests
         _depot.Setup(d => d.GetEnVigueurAsync(TypesDocumentExterne.RapportControle, "RC1"))
             .ReturnsAsync(new DocumentExterneDto { Id = Guid.NewGuid(), NomFichier = "RC1-CF0.pdf", DeposeParNom = "Qualite Reception Test", DeposeLe = DateTime.Now });
 
-        var ex = await Assert.ThrowsAsync<ConflitConcurrenceException>(() => _service.DeposerAsync(Rapport(), RolesApp.ServiceQualite));
+        var ex = await Assert.ThrowsAsync<ConflitConcurrenceException>(() => _service.DeposerAsync(Rapport(), RolesApp.ServiceQualite, tousLesTypes: false));
         Assert.Contains("RC1-CF0.pdf", ex.Message);
         _depot.Verify(d => d.AjouterAsync(It.IsAny<ExternalDocument>()), Times.Never);
     }
@@ -236,10 +236,10 @@ public class DocumentExterneServiceTests
             .ReturnsAsync(new DocumentExterneDto { Id = ancien, NomFichier = "RC1-CF0.pdf", DeposeLe = DateTime.Now });
         var demande = Rapport();
         demande.Remplacer = true;
-        await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceQualite));
+        await Assert.ThrowsAsync<RegleMetierException>(() => _service.DeposerAsync(demande, RolesApp.ServiceQualite, tousLesTypes: false));
 
         demande.MotifRemplacement = "  Mauvaise commande saisie ";
-        var document = await _service.DeposerAsync(demande, RolesApp.ServiceQualite);
+        var document = await _service.DeposerAsync(demande, RolesApp.ServiceQualite, tousLesTypes: false);
 
         Assert.Equal(ancien, _ajoute!.ReplacesDocumentId);
         Assert.Equal("Mauvaise commande saisie", _ajoute.ReplacementReason);
@@ -251,7 +251,7 @@ public class DocumentExterneServiceTests
     {
         _repertoire.Setup(r => r.CopierAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<byte[]>())).ThrowsAsync(new System.IO.IOException("partage absent"));
 
-        var document = await _service.DeposerAsync(Rapport(), RolesApp.ServiceQualite);
+        var document = await _service.DeposerAsync(Rapport(), RolesApp.ServiceQualite, tousLesTypes: false);
 
         Assert.Equal("RC1-CF1.pdf", document.NomFichier);
     }
@@ -264,9 +264,9 @@ public class DocumentExterneServiceTests
         var id = Guid.NewGuid();
         _depot.Setup(d => d.GetFichierAsync(id)).ReturnsAsync(new FichierDocumentExterne(TypesDocumentExterne.BonLivraison, "BL1-OA_044803.pdf", Pdf));
 
-        Assert.Equal("BL1-OA_044803.pdf", (await _service.GetFichierAsync(id, RolesApp.ResponsableQualite)).NomFichier);
-        Assert.Equal("application/pdf", (await _service.GetFichierAsync(id, RolesApp.ServiceCommercial)).TypeContenu);
-        await Assert.ThrowsAsync<RessourceIntrouvableException>(() => _service.GetFichierAsync(id, RolesApp.ServiceAchats));
+        Assert.Equal("BL1-OA_044803.pdf", (await _service.GetFichierAsync(id, RolesApp.ResponsableQualite, tousLesTypes: true)).NomFichier);
+        Assert.Equal("application/pdf", (await _service.GetFichierAsync(id, RolesApp.ServiceCommercial, tousLesTypes: false)).TypeContenu);
+        await Assert.ThrowsAsync<RessourceIntrouvableException>(() => _service.GetFichierAsync(id, RolesApp.ServiceAchats, tousLesTypes: false));
     }
 
     // ── Documents d'un OF ──

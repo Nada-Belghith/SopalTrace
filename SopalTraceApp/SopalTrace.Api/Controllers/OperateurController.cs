@@ -1,8 +1,8 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Api.Extensions;
 using SopalTrace.Application.Dtos.VerifMachine;
 using SopalTrace.Application.DTOs.Execution.Operateur;
@@ -14,7 +14,7 @@ namespace SopalTrace.Api.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.Operateur)]
+[Autoriser(Droits.Execution.Operer)]
 public class OperateurController : ControllerBase
 {
     private readonly IExecutionOfService _executionOfService;
@@ -24,6 +24,7 @@ public class OperateurController : ControllerBase
     private readonly IOccurrenceService _occurrenceService;
     private readonly IAvancementAssemblageService _avancementAssemblage;
     private readonly IPlanificationProductionService _planification;
+    private readonly IDroitsParRole _droits;
 
     public OperateurController(
         IExecutionOfService executionOfService,
@@ -32,8 +33,10 @@ public class OperateurController : ControllerBase
         IVerifMachineExecutionService verifMachineExecutionService,
         IOccurrenceService occurrenceService,
         IAvancementAssemblageService avancementAssemblage,
-        IPlanificationProductionService planification)
+        IPlanificationProductionService planification,
+        IDroitsParRole droits)
     {
+        _droits = droits;
         _avancementAssemblage = avancementAssemblage;
         _planification = planification;
         _executionOfService = executionOfService;
@@ -118,7 +121,7 @@ public class OperateurController : ControllerBase
 
     /// <summary>
     /// Fin de poste directe d'une équipe : le poste donné, sinon tous les postes qu'elle tient (contrôles de fin
-    /// vérifiés, sauf pour un administrateur qui force la fin).
+    /// vérifiés, sauf avec le droit de forcer la fin).
     /// </summary>
     [HttpPost("of/{execControleOfId:guid}/fin-poste")]
     public async Task<IActionResult> FinPoste(
@@ -127,7 +130,7 @@ public class OperateurController : ControllerBase
         [FromQuery, RegularExpression(FormatsEntree.Code, ErrorMessage = FormatsEntree.MessageCodeInvalide)] string? posteCode = null)
     {
         await _avancementAssemblage.TerminerPostesDirectementAsync(execControleOfId, equipe, posteCode, User.GetMatricule(),
-            verifier: !User.IsInRole(RolesApp.Admin));
+            verifier: !await PeutForcerAsync());
         return NoContent();
     }
 
@@ -265,11 +268,13 @@ public class OperateurController : ControllerBase
 
     /// <summary>
     /// OF d'assemblage : l'opérateur ne termine son poste (ou l'OF) que si les contrôles de fin sont faits sur
-    /// tous les postes ; un administrateur peut forcer la fin (supervision).
+    /// tous les postes ; le droit « forcer » en dispense (supervision).
     /// </summary>
     private async Task VerifierFinAssemblageAsync(Guid execControleOfId, string mode)
     {
-        if (!User.IsInRole(RolesApp.Admin))
+        if (!await PeutForcerAsync())
             await _avancementAssemblage.VerifierFinPossibleAsync(execControleOfId, mode);
     }
+
+    private Task<bool> PeutForcerAsync() => _droits.PossedeAsync(User, Droits.Execution.Forcer);
 }

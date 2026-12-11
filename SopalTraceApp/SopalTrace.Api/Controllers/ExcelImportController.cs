@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Infrastructure.Services.ExcelImport;
 using System;
@@ -12,7 +13,7 @@ using SopalTrace.Domain.Constants;
 
 namespace SopalTrace.Api.Controllers;
 
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class ExcelImportController : ControllerBase
@@ -33,28 +34,29 @@ public class ExcelImportController : ControllerBase
     }
 
     // Plans (fabrication pour le responsable DI ; produit fini, assemblage pour le superviseur qualité).
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.ModelesFabrication.Creer, Droits.ModelesFabrication.Modifier, Droits.PlansFabrication.Creer, Droits.PlansFabrication.Modifier,
+        Droits.PlansControle.Creer, Droits.PlansControle.Modifier)]
     [HttpPost("plan")]
     [RequestSizeLimit(TailleMaximaleOctets + 1024 * 1024)]
     public Task<IActionResult> ImportPlanExcel(IFormFile file, [FromForm] string? configurationColonnesJson = null)
         => ImporterAsync(file, csvAccepte: true,
             async flux => await _excelImportService.ParsePlanExcelAsync(flux, file.FileName, configurationColonnesJson));
 
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.VerifMachine.Creer, Droits.VerifMachine.Modifier)]
     [HttpPost("verif-machine")]
     [RequestSizeLimit(TailleMaximaleOctets + 1024 * 1024)]
     public Task<IActionResult> ImportVerifMachineExcel(IFormFile file, [FromForm] string? configurationColonnesJson = null)
         => ImporterAsync(file, csvAccepte: false,
             async flux => await _excelImportService.ParseVerifMachineExcelAsync(flux, file.FileName, configurationColonnesJson));
 
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.PlansControle.Creer, Droits.PlansControle.Modifier, Droits.Structures.Modifier)]
     [HttpPost("controle-poste")]
     [RequestSizeLimit(TailleMaximaleOctets + 1024 * 1024)]
     public Task<IActionResult> ImportControlePosteExcel(IFormFile file, [FromForm] string? configurationColonnesJson = null)
         => ImporterAsync(file, csvAccepte: false,
             async flux => await _excelImportService.ParseControlePosteExcelAsync(flux, file.FileName, configurationColonnesJson));
 
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.PlansControle.Creer, Droits.PlansControle.Modifier)]
     [HttpPost("rccf")]
     [RequestSizeLimit(TailleMaximaleOctets + 1024 * 1024)]
     public Task<IActionResult> ImportRccfExcel(IFormFile file)

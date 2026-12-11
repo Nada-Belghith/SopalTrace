@@ -175,7 +175,7 @@ public class DocumentGenereRepository : IDocumentGenereRepository
                 EmpreintePdfSha256 = g.PdfSha256,
                 GenereLe = g.GeneratedAt,
                 DemandePar = g.RequestedBy,
-                DemandeParNom = g.RequestedByNavigation != null ? g.RequestedByNavigation.Intusr0 : null
+                DemandeParNom = g.RequestedByNavigation != null ? g.RequestedByNavigation.Nom : null
             })
             .ToListAsync();
 

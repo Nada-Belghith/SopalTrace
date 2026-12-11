@@ -1,8 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MainLayout from '@/layouts/MainLayout.vue'
+import { DROITS } from '@/constants/droits'
+import { menuPour } from '@/constants/navigation'
 import { useAuthStore } from '@/stores/authStore'
+import { useDroitsStore } from '@/stores/droitsStore'
 
-// Page d'accueil de chaque rôle (après connexion, ou quand une page n'est pas accessible).
+// Page d'accueil préférée de chaque rôle, s'il en a toujours le droit (voir pageAccueil).
 const ACCUEIL_PAR_ROLE = {
   ADMIN: 'admin-dashboard',
   MAGASINIER: 'magasinier-scan-of',
@@ -14,8 +17,12 @@ const ACCUEIL_PAR_ROLE = {
   SERVICE_QUALITE: 'documents-externes-depot',
   SERVICE_DI: 'documents-externes-depot'
 }
-const accueil = (role) => ACCUEIL_PAR_ROLE[role] ?? 'dev-hub'
-const ROLES_DEPOT_DOCUMENTS = ['SERVICE_ACHATS', 'SERVICE_COMMERCIAL', 'SERVICE_QUALITE', 'SERVICE_DI']
+
+/**
+ * Accès aux pages (un seul droit suffit ; l'API vérifie de toute façon chaque requête) :
+ * - meta.droits : ouvrir la page ; une route enfant sans droits hérite de son parent ;
+ * - meta.modification : y modifier le document ; sans eux, la page s'ouvre en lecture (?view=true).
+ */
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -45,45 +52,64 @@ const router = createRouter({
       meta: { requiresAuth: false }
     },
     {
+      // Renvoie à la page d'accueil de l'utilisateur ; ne s'affiche que s'il n'a accès à aucune page.
       path: '/',
-      redirect: () => ({ name: accueil(useAuthStore().userRole) })
+      component: MainLayout,
+      children: [{ path: '', name: 'accueil', component: () => import('@/views/AucunAccesView.vue') }]
     },
     {
       path: '/dev',
       component: MainLayout,
-      meta: { requiresAuth: true, roles: ['ADMIN', 'RESPONSABLE_DI', 'RESPONSABLE_QUALITE', 'SUPERVISEUR_QUALITE'] }, // Empêche l'accès à l'OPERATEUR par défaut
+      meta: { requiresAuth: true, droits: [DROITS.documents.consulter] },
       children: [
         // 1. ADMIN - DASHBOARD ET HABILITATIONS
         {
           path: 'admin-dashboard',
           name: 'admin-dashboard',
           component: () => import('@/views/Admin/AdminDashboard.vue'),
-          meta: { roles: ['ADMIN'] }
+          meta: { droits: [DROITS.utilisateurs.consulter], ecran: 'x3' }
         },
         {
           path: 'habilitations',
           name: 'admin-habilitations',
           component: () => import('@/views/Admin/GestionHabilitations.vue'),
-          meta: { roles: ['ADMIN'] }
+          meta: { droits: [DROITS.utilisateurs.consulter], ecran: 'x3' }
+        },
+        {
+          path: 'roles-droits',
+          name: 'admin-roles-droits',
+          component: () => import('@/views/Admin/RolesEtDroits.vue'),
+          meta: { droits: [DROITS.rolesDroits.consulter], ecran: 'x3' }
+        },
+        {
+          path: 'journal-modifications',
+          name: 'admin-journal-modifications',
+          component: () => import('@/views/Admin/JournalModifications.vue'),
+          meta: { droits: [DROITS.journaux.consulter], ecran: 'x3' }
+        },
+        {
+          path: 'journal-connexions',
+          name: 'admin-journal-connexions',
+          component: () => import('@/views/Admin/JournalConnexions.vue'),
+          meta: { droits: [DROITS.journaux.consulter], ecran: 'x3' }
         },
         // 2. LE HUB (Le choix du type de plan - Image 1)
         {
           path: 'hub',
           name: 'dev-hub',
-          component: () => import('@/views/QualityPlans/DevModelHub.vue'),
-          meta: { roles: ['ADMIN', 'RESPONSABLE_DI', 'RESPONSABLE_QUALITE', 'SUPERVISEUR_QUALITE'] }
+          component: () => import('@/views/QualityPlans/DevModelHub.vue')
         },
         {
           path: 'hub-plans',
           name: 'dev-hub-plans',
           component: () => import('@/views/QualityPlans/DevPlanHub.vue'),
-          meta: { roles: ['ADMIN', 'RESPONSABLE_DI'] }
+          meta: { droits: [DROITS.plansFabrication.consulter] }
         },
         {
           path: 'hub-structures',
           name: 'dev-hub-structures',
           component: () => import('@/views/QualityPlans/DevStructHub.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.structures.consulter] }
         },
 
         // --- ASS : MODELISATION DES PLANS D'ASSEMBLAGE ---
@@ -91,13 +117,13 @@ const router = createRouter({
           path: 'ass/nouveau',
           name: 'dev-ass-create',
           component: () => import('@/views/QualityPlans/Assemblage/AssPlanEditor.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.plansControle.creer] }
         },
         {
           path: 'ass/editer/:id',
           name: 'dev-ass-edit',
           component: () => import('@/views/QualityPlans/Assemblage/AssPlanEditor.vue'),
-          meta: { roles: ['ADMIN', 'RESPONSABLE_QUALITE', 'SUPERVISEUR_QUALITE'] }
+          meta: { modification: [DROITS.plansControle.creer, DROITS.plansControle.modifier] }
         },
 
         // --- EXECUTION DES PLANS ---
@@ -113,25 +139,25 @@ const router = createRouter({
           path: 'fab/modeles',
           name: 'dev-fab-modeles-hub',
           component: () => import('@/views/QualityPlans/DevModelHub.vue'),
-          meta: { roles: ['ADMIN', 'RESPONSABLE_DI', 'RESPONSABLE_QUALITE', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.modelesFabrication.consulter] }
         },
         {
           path: 'fab/nouveau',
           name: 'dev-fab-modele-create',
           component: () => import('@/views/QualityPlans/Fabrication/FabModeleEditor.vue'),
-          meta: { roles: ['ADMIN', 'RESPONSABLE_DI'] }
+          meta: { droits: [DROITS.modelesFabrication.creer] }
         },
         {
           path: 'fab/specifique',
           name: 'dev-fab-specifique',
           component: () => import('@/views/QualityPlans/Fabrication/FormStructureEditor.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.structures.consulter], modification: [DROITS.structures.modifier] }
         },
         {
           path: 'fab/editer/:id',
           name: 'dev-fab-edit',
           component: () => import('@/views/QualityPlans/Fabrication/FabModeleEditor.vue'),
-          meta: { roles: ['ADMIN', 'RESPONSABLE_DI', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.modelesFabrication.consulter], modification: [DROITS.modelesFabrication.modifier] }
         },
 
         // === NOUVEAU : ÉDITEUR PLANS PAR ARTICLE (Production) ===
@@ -139,12 +165,13 @@ const router = createRouter({
           path: 'fab/plans/nouveau',
           name: 'dev-fab-plan-create',
           component: () => import('@/views/QualityPlans/Fabrication/FabPlanEditor.vue'),
-          meta: { roles: ['ADMIN', 'RESPONSABLE_DI'] }
+          meta: { droits: [DROITS.plansFabrication.creer] }
         },
         {
           path: 'fab/plans/editer/:id',
           name: 'dev-fab-plan-edit',
           component: () => import('@/views/QualityPlans/Fabrication/FabPlanEditor.vue'),
+          meta: { droits: [DROITS.plansFabrication.consulter], modification: [DROITS.plansFabrication.creer, DROITS.plansFabrication.modifier] }
         },
 
         // 3. ÉDITEUR ASSEMBLAGE (Plan Maître & Résultats)
@@ -160,12 +187,13 @@ const router = createRouter({
           path: 'produit-fini/nouveau',
           name: 'dev-pf-create',
           component: () => import('@/views/QualityPlans/DocumentProduitFini/DocumentProduitFiniEditor.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.plansControle.creer] }
         },
         {
           path: 'produit-fini/editer/:id',
           name: 'dev-pf-edit',
           component: () => import('@/views/QualityPlans/DocumentProduitFini/DocumentProduitFiniEditor.vue'),
+          meta: { modification: [DROITS.plansControle.creer, DROITS.plansControle.modifier] }
         },
 
         // 5. ÉDITEUR VÉRIF MACHINE (BEE, MAS, SER...)
@@ -173,12 +201,13 @@ const router = createRouter({
           path: 'verif-machine/nouveau',
           name: 'dev-vm-create',
           component: () => import('@/views/QualityPlans/VerifMachine/VerificationMachineEditor.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.verifMachine.creer] }
         },
         {
           path: 'verif-machine/editer/:id',
           name: 'dev-vm-edit',
           component: () => import('@/views/QualityPlans/VerifMachine/VerificationMachineEditor.vue'),
+          meta: { modification: [DROITS.verifMachine.creer, DROITS.verifMachine.modifier] }
         },
 
         // 6. RÉSULTAT DE CONTRÔLE (NC)
@@ -186,12 +215,13 @@ const router = createRouter({
           path: 'resultat-controle/nouveau',
           name: 'dev-rc-create',
           component: () => import('@/views/QualityPlans/DocumentControlePoste/DocumentControlePosteEditor.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.plansControle.creer] }
         },
         {
           path: 'resultat-controle/editer/:id',
           name: 'dev-rc-edit',
           component: () => import('@/views/QualityPlans/DocumentControlePoste/DocumentControlePosteEditor.vue'),
+          meta: { modification: [DROITS.plansControle.creer, DROITS.plansControle.modifier] }
         },
 
         // NOUVEAU: RÉSULTAT CONTRÔLE C.F.
@@ -199,12 +229,13 @@ const router = createRouter({
           path: 'resultat-controle-cf/nouveau',
           name: 'dev-rccf-create',
           component: () => import('@/views/QualityPlans/ResultatControleCF/RccfModeleEditor.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.plansControle.creer] }
         },
         {
           path: 'resultat-controle-cf/editer/:id',
           name: 'dev-rccf-edit',
           component: () => import('@/views/QualityPlans/ResultatControleCF/RccfModeleEditor.vue'),
+          meta: { modification: [DROITS.plansControle.creer, DROITS.plansControle.modifier] }
         },
 
         // 7. ÉDITEUR ÉCHANTILLONNAGE (Niveaux ISO)
@@ -212,12 +243,13 @@ const router = createRouter({
           path: 'echantillonnage/nouveau',
           name: 'dev-ech-create',
           component: () => import('@/views/QualityPlans/Echantillonnage/DocumentEchantillonnageEditor.vue'),
-          meta: { roles: ['ADMIN', 'SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.echantillonnage.creer] }
         },
         {
           path: 'echantillonnage/editer/:id',
           name: 'dev-ech-edit',
           component: () => import('@/views/QualityPlans/Echantillonnage/DocumentEchantillonnageEditor.vue'),
+          meta: { modification: [DROITS.echantillonnage.creer, DROITS.echantillonnage.modifier] }
         }
       ]
     },
@@ -225,7 +257,7 @@ const router = createRouter({
       path: '/operateur',
       name: 'operateur-root',
       component: MainLayout,
-      meta: { requiresAuth: true, roles: ['ADMIN', 'OPERATEUR'] },
+      meta: { requiresAuth: true, droits: [DROITS.execution.operer] },
       children: [
         {
           path: 'of-semi-fini',
@@ -291,17 +323,19 @@ const router = createRouter({
       path: '/magasinier',
       name: 'magasinier-root',
       component: MainLayout,
-      meta: { requiresAuth: true, roles: ['ADMIN', 'MAGASINIER'] },
+      meta: { requiresAuth: true },
       children: [
         {
           path: 'scan-of',
           name: 'magasinier-scan-of',
-          component: () => import('@/views/Magasinier/OfScannerView.vue')
+          component: () => import('@/views/Magasinier/OfScannerView.vue'),
+          meta: { droits: [DROITS.magasin.preparation] }
         },
         {
           path: 'scan-bl',
           name: 'magasinier-scan-bl',
-          component: () => import('@/views/Magasinier/BlScannerView.vue')
+          component: () => import('@/views/Magasinier/BlScannerView.vue'),
+          meta: { droits: [DROITS.magasin.expedition] }
         }
       ]
     },
@@ -310,7 +344,7 @@ const router = createRouter({
       name: 'superviseur-root',
       component: MainLayout,
       // Tableau de bord des documents : superviseur qualité, responsable DI (rubrique « Analyses ») et administrateur.
-      meta: { requiresAuth: true, roles: ['ADMIN', 'SUPERVISEUR_QUALITE', 'RESPONSABLE_DI'] },
+      meta: { requiresAuth: true, droits: [DROITS.tableauBord.documents] },
       children: [
         {
           path: 'dashboard',
@@ -323,14 +357,14 @@ const router = createRouter({
       path: '/qualite',
       name: 'qualite-root',
       component: MainLayout,
-      meta: { requiresAuth: true, roles: ['ADMIN', 'RESPONSABLE_QUALITE', 'SUPERVISEUR_QUALITE'] },
+      meta: { requiresAuth: true },
       children: [
         {
           // Dossier documentaire d'un OF (documents internes et externes) : responsable qualité seulement.
           path: 'tracabilite',
           name: 'qualite-tracabilite-totale',
           component: () => import('@/views/Qualite/TracabiliteTotaleView.vue'),
-          meta: { roles: ['RESPONSABLE_QUALITE'] }
+          meta: { droits: [DROITS.tracabilite.dossierOf] }
         },
         {
           // Document rempli par les opérateurs, avec le même écran qu'eux (lecture seule) et son impression par
@@ -338,20 +372,20 @@ const router = createRouter({
           path: 'document/:type/:statutId',
           name: 'qualite-document',
           component: () => import('@/views/Qualite/ConsultationDocumentView.vue'),
-          meta: { roles: ['RESPONSABLE_QUALITE'], consultationQualite: true }
+          meta: { droits: [DROITS.tracabilite.dossierOf], consultationQualite: true }
         },
         {
           path: 'formulaires',
           name: 'qualite-formulaires',
           component: () => import('@/views/Qualite/FormulairesView.vue'),
-          meta: { roles: ['SUPERVISEUR_QUALITE'] }
+          meta: { droits: [DROITS.formulaires.consulter] }
         },
         {
           path: 'modeles-documents',
           name: 'qualite-modeles-documents',
           component: () => import('@/views/Qualite/ModelesDocumentsView.vue'),
           // Le superviseur qualité définit les formulaires, l'administrateur leur rattache les modèles Excel.
-          meta: { roles: ['ADMIN'] }
+          meta: { droits: [DROITS.modelesExcel.consulter] }
         }
       ]
     },
@@ -360,7 +394,7 @@ const router = createRouter({
       path: '/documents-externes',
       name: 'documents-externes-root',
       component: MainLayout,
-      meta: { requiresAuth: true, roles: ROLES_DEPOT_DOCUMENTS },
+      meta: { requiresAuth: true, droits: [DROITS.documentsExternes.deposer] },
       children: [
         {
           path: 'depot',
@@ -372,9 +406,29 @@ const router = createRouter({
   ]
 })
 
+/** La même page en lecture si l'utilisateur ne peut pas y modifier le document, sinon null. */
+const enLecture = (route) => {
+  if (!route.meta.modification || route.query.view === 'true' || useDroitsStore().peut(...route.meta.modification)) return null
+  const { upgrade: _upgrade, draft: _draft, ...query } = route.query
+  return { name: route.name, params: route.params, query: { ...query, view: 'true' }, replace: true }
+}
+
+const estAutorisee = (route) => !route.meta.droits || useDroitsStore().peut(...route.meta.droits)
+
+/** Page préférée du rôle, sinon la première entrée de menu autorisée ; null si aucun droit ne lui ouvre de page. */
+const pageAccueil = () => {
+  const role = useAuthStore().userRole
+  const preferee = { name: ACCUEIL_PAR_ROLE[role] ?? 'dev-hub' }
+  if (estAutorisee(router.resolve(preferee))) return preferee
+  const premiere = menuPour(useDroitsStore().peut)[0]
+  return premiere?.to ?? premiere?.entrees[0].to ?? null
+}
+
 // Navigation Guard — style Vue Router 4
 router.beforeEach(async (to, from) => {
   const authStore = useAuthStore();
+  // Rôle changé : la page ouverte était celle de l'ancien rôle, même si le nouveau peut aussi l'afficher.
+  if (await authStore.actualiserProfilWindows()) return { name: 'accueil' };
 
   const requiresAuth = to.matched.some(record => record.meta.requiresAuth !== false);
 
@@ -384,19 +438,13 @@ router.beforeEach(async (to, from) => {
   }
 
   if (to.name === 'login' && authStore.isAuthenticated) {
-    return { name: accueil(authStore.userRole) };
+    return { name: 'accueil' };
   }
 
-  const requiredRoles = to.meta.roles;
-  if (requiredRoles && !authStore.hasAccess(requiredRoles)) {
-    // Pas de redirection en boucle : on s'arrête si l'on va déjà vers la page d'accueil du rôle.
-    const fallbackRoute = accueil(authStore.userRole);
-    if (to.name !== fallbackRoute) {
-      return { name: fallbackRoute };
-    }
-  }
-
-  return true;
+  if (requiresAuth) await useDroitsStore().assurer();
+  if (to.name === 'accueil') return pageAccueil() ?? true;
+  if (!estAutorisee(to)) return { name: 'accueil' };
+  return enLecture(to) ?? true;
 });
 
 router.onError((error, to) => {

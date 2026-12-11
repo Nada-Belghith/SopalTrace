@@ -59,5 +59,5 @@ public partial class ExternalDocument
 
     public virtual ExternalDocumentType TypeCodeNavigation { get; set; } = null!;
 
-    public virtual Autili UploadedByNavigation { get; set; } = null!;
+    public virtual Employe UploadedByNavigation { get; set; } = null!;
 }

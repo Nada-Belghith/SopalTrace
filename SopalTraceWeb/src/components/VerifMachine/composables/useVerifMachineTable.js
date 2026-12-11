@@ -1,9 +1,14 @@
 import { computed } from 'vue';
 import { useVerifMachineStore } from '@/stores/verifMachineStore';
+import { DROITS } from '@/constants/droits';
+import { useDroitsStore } from '@/stores/droitsStore';
 import { MachineStrategy } from '../strategies/MachineStrategy';
 
 export function useVerifMachineTable() {
     const store = useVerifMachineStore();
+    const droitsStore = useDroitsStore();
+    /** Choix « + Ajouter… » des listes de pièces : il complète le référentiel. */
+    const peutCreerPiece = computed(() => droitsStore.peut(DROITS.referentiels.creer));
     
     // Présentation propre à la machine : lue dans le référentiel (table Machine), plus déduite de son code.
     const strategy = computed(() => new MachineStrategy(store, store.machineConfig));
@@ -75,6 +80,7 @@ export function useVerifMachineTable() {
 
     return {
         store,
+        peutCreerPiece,
         strategy,
         isMachineSansConformite,
         hasFamilleHeaders,

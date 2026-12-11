@@ -163,14 +163,14 @@ telecharger "${BASE_URL}/SopalTraceApp/deploy/docker-compose.https.yml" "docker-
 telecharger "${BASE_URL}/SopalTraceApp/deploy/nginx-https.conf" "nginx-https.conf" 2>/dev/null || true
 
 SQL_DIR="SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL"
-telecharger "${BASE_URL}/${SQL_DIR}/01_Create_SopalTraceDB.sql" "sql/01_Create_SopalTraceDB.sql"
-telecharger "${BASE_URL}/${SQL_DIR}/02_ReferenceData_SopalTraceDB.sql" "sql/02_ReferenceData_SopalTraceDB.sql"
+telecharger "${BASE_URL}/${SQL_DIR}/1_Creation/01_Create_SopalTraceDB.sql" "sql/01_Create_SopalTraceDB.sql"
+telecharger "${BASE_URL}/${SQL_DIR}/2_Contenu/02_ReferenceData_SopalTraceDB.sql" "sql/02_ReferenceData_SopalTraceDB.sql"
 
 if [ "$MODE" = "demo" ]; then
-    telecharger "${BASE_URL}/${SQL_DIR}/03_SageMirrorData_SopalTraceDB.sql" "sql/03_SageMirrorData_SopalTraceDB.sql"
-    telecharger "${BASE_URL}/${SQL_DIR}/04_DemoData_SopalTraceDB.sql" "sql/04_DemoData_SopalTraceDB.sql"
-    telecharger "${BASE_URL}/${SQL_DIR}/Demo_Comptes_Services.sql" "sql/Demo_Comptes_Services.sql" 2>/dev/null || true
-    telecharger "${BASE_URL}/${SQL_DIR}/Demo_Commandes_Sage.sql" "sql/Demo_Commandes_Sage.sql" 2>/dev/null || true
+    telecharger "${BASE_URL}/${SQL_DIR}/3_Exemples/03_SageMirrorData_SopalTraceDB.sql" "sql/03_SageMirrorData_SopalTraceDB.sql"
+    telecharger "${BASE_URL}/${SQL_DIR}/3_Exemples/04_DemoData_SopalTraceDB.sql" "sql/04_DemoData_SopalTraceDB.sql"
+    telecharger "${BASE_URL}/${SQL_DIR}/3_Exemples/Demo_Comptes_Services.sql" "sql/Demo_Comptes_Services.sql" 2>/dev/null || true
+    telecharger "${BASE_URL}/${SQL_DIR}/3_Exemples/Demo_Commandes_Sage.sql" "sql/Demo_Commandes_Sage.sql" 2>/dev/null || true
 fi
 
 echo -e "${VERT}[OK] Fichiers telecharges avec succes dans $DOSSIER_INSTALL.${RESET}"
@@ -266,7 +266,7 @@ echo -e "${BLEU}--- Attribution du role ADMIN au matricule ${ADMIN_MATRICULE} --
 
 MSYS_NO_PATHCONV=1 docker compose -f docker-compose.prod.yml exec -T sqlserver \
     /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "${DB_PASSWORD}" -d SopalTraceDB \
-    -Q "INSERT INTO dbo.PreassignedRole (Matricule, RoleCode, AssignedBy) VALUES ('${ADMIN_MATRICULE}', 'ADMIN', '${ASSIGNED_BY}');"
+    -Q "INSERT INTO dbo.PreassignedRole (EmployeId, RoleId, AssignedBy) SELECT e.Id, r.Id, '${ASSIGNED_BY}' FROM dbo.Employe e JOIN dbo.AppRole r ON r.Code = 'ADMIN' WHERE e.Matricule = '${ADMIN_MATRICULE}'; IF @@ROWCOUNT = 0 PRINT 'ATTENTION : matricule absent de dbo.Employe, role non attribue.';"
 
 echo -e "${VERT}[OK] Role ADMIN pre-attribue au matricule ${ADMIN_MATRICULE}.${RESET}"
 

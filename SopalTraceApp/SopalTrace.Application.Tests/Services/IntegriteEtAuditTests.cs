@@ -5,10 +5,12 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using Sopal.Audit;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Domain.Constants;
 using SopalTrace.Domain.Entities;
 using SopalTrace.Domain.Exceptions;
+using SopalTrace.Infrastructure.Audit;
 using SopalTrace.Infrastructure.Data;
 using SopalTrace.Infrastructure.Data.Interceptors;
 using SopalTrace.Infrastructure.Repositories;
@@ -28,12 +30,26 @@ namespace SopalTrace.Application.Tests.Services
 
             var options = RowVersionEnMemoire.Activer(new DbContextOptionsBuilder<SopalTraceDbContext>())
                 .UseInMemoryDatabase(Guid.NewGuid().ToString())
-                .AddInterceptors(new AuditableEntityInterceptor(utilisateur.Object))
+                .AddInterceptors(new AuditableEntityInterceptor(utilisateur.Object), new IntercepteurAudit(Reglages(), Contexte()))
                 .Options;
             _context = new SopalTraceDbContext(options);
         }
 
         public void Dispose() => _context.Dispose();
+
+        private static OptionsAudit Reglages()
+        {
+            var options = new OptionsAudit();
+            ConfigurationAudit.Configurer(options);
+            return options;
+        }
+
+        private static IContexteAudit Contexte()
+        {
+            var contexte = new Mock<IContexteAudit>();
+            contexte.Setup(c => c.Utilisateur).Returns(Matricule);
+            return contexte.Object;
+        }
 
         private DocumentEntete NouveauDocument() => new()
         {
@@ -56,7 +72,7 @@ namespace SopalTrace.Application.Tests.Services
             var ligne = Assert.Single(_context.AuditLogs);
             Assert.Equal("INSERT", ligne.Action);
             Assert.Equal(document.Id.ToString(), ligne.EntityId);
-            Assert.Equal(Matricule, ligne.UserMatricule);
+            Assert.Equal(Matricule, ligne.UserId);
             Assert.Equal("Plan PAS71", JsonDocument.Parse(ligne.Changes).RootElement.GetProperty("Nom").GetString());
         }
 
@@ -82,11 +98,8 @@ namespace SopalTrace.Application.Tests.Services
         {
             _context.UtilisateursApps.Add(new UtilisateursApp
             {
-                Matricule = Matricule,
-                NomComplet = "Opérateur",
-                Email = "op@sopal.tn",
-                MotDePasseHash = "HASH-SECRET",
-                RoleApp = RolesApp.Operateur
+                Employe = new Employe { Matricule = Matricule, Nom = "Opérateur", Email = "op@sopal.tn", Actif = true },
+                MotDePasseHash = "HASH-SECRET"
             });
             await _context.SaveChangesAsync();
 
@@ -116,7 +129,7 @@ namespace SopalTrace.Application.Tests.Services
         [Fact]
         public async Task RefreshToken_StockeUniquementLEmpreinte()
         {
-            var utilisateur = new UtilisateursApp { Matricule = Matricule, NomComplet = "Op", Email = "op@sopal.tn", MotDePasseHash = "x", RoleApp = RolesApp.Operateur };
+            var utilisateur = new UtilisateursApp { Employe = new Employe { Matricule = Matricule, Nom = "Op", Email = "op@sopal.tn", Actif = true }, MotDePasseHash = "x" };
             _context.UtilisateursApps.Add(utilisateur);
             await _context.SaveChangesAsync();
             var repository = new UserRepository(_context);
@@ -128,6 +141,37 @@ namespace SopalTrace.Application.Tests.Services
             Assert.Equal(64, stocke.TokenHash.Length);
             Assert.Equal(utilisateur.Id, (await repository.GetRefreshTokenAsync("jeton-clair"))?.Utilisateur.Id);
             Assert.Null(await repository.GetRefreshTokenAsync("autre-jeton"));
+        }
+
+        [Fact]
+        public async Task CompteLu_PorteLIdentiteDeLEmploye_EtLAnnuaireResteEnLectureSeule()
+        {
+            _context.UtilisateursApps.Add(new UtilisateursApp
+            {
+                Employe = new Employe { Matricule = Matricule, Nom = "Op", Email = "op@sopal.tn", CompteWindows = @"SOPAL\op", Actif = true }
+            });
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+            var repository = new UserRepository(_context);
+
+            var compte = (await repository.GetUserByCompteWindowsAsync(@"SOPAL\op"))!;
+            Assert.Equal((Matricule, "Op", "op@sopal.tn"), (compte.Matricule, compte.NomComplet, compte.Email));
+
+            compte.Employe.Nom = "Autre";
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _context.SaveChangesAsync());
+        }
+
+        [Fact]
+        public async Task EmailPartageParPlusieursEmployes_NeDesigneAucunCompte()
+        {
+            _context.UtilisateursApps.Add(new UtilisateursApp { Employe = new Employe { Matricule = Matricule, Nom = "Op", Email = "atelier@sopal.tn", Actif = true } });
+            await _context.SaveChangesAsync();
+            var repository = new UserRepository(_context);
+            Assert.NotNull(await repository.GetUserByEmailAsync("atelier@sopal.tn"));
+
+            _context.Employes.Add(new Employe { Matricule = "90001", Nom = "Autre", Email = "atelier@sopal.tn", Actif = true });
+            await _context.SaveChangesAsync();
+            Assert.Null(await repository.GetUserByEmailAsync("atelier@sopal.tn"));
         }
 
         [Fact]

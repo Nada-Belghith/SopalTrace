@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Sopal.Audit;
 using SopalTrace.Application.Helpers;
 using SopalTrace.Domain.Constants;
 using SopalTrace.Domain.Entities;
@@ -40,10 +42,12 @@ internal static class RemplacementFormulaire
             .ToListAsync();
         var ids = documents.Select(d => d.Id).ToList();
 
-        await context.DocumentEntetes.Where(d => ids.Contains(d.Id))
-            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Statut, StatutsPlan.Archive));
-        await context.RefFormulaires.Where(f => f.Id == formulaireId)
-            .ExecuteUpdateAsync(s => s.SetProperty(f => f.Statut, StatutsPlan.Archive));
+        var documentsAArchiver = context.DocumentEntetes.Where(d => ids.Contains(d.Id));
+        await context.EcrireAvecAuditAsync(documentsAArchiver,
+            () => documentsAArchiver.ExecuteUpdateAsync(s => s.SetProperty(d => d.Statut, StatutsPlan.Archive)));
+        var ligneAArchiver = context.RefFormulaires.Where(f => f.Id == formulaireId);
+        await context.EcrireAvecAuditAsync(ligneAArchiver,
+            () => ligneAArchiver.ExecuteUpdateAsync(s => s.SetProperty(f => f.Statut, StatutsPlan.Archive)));
 
         var nouveau = nouvelleLigne(ancien);
         context.RefFormulaires.Add(nouveau);
@@ -67,14 +71,24 @@ internal static class RemplacementFormulaire
             recrees.Add((Guid)nouveauDocument.Value);
         }
 
-        // Le nom d'un document porte sa version : celle de la nouvelle ligne (inchangée pour un changement de code).
-        if (nouveau.Version != ancien.Version)
-            foreach (var document in await context.DocumentEntetes.Where(d => recrees.Contains(d.Id)).ToListAsync())
+        foreach (var document in await context.DocumentEntetes.Where(d => recrees.Contains(d.Id)).ToListAsync())
+        {
+            // Le nom d'un document porte sa version : celle de la nouvelle ligne (inchangée pour un changement de code).
+            if (nouveau.Version != ancien.Version)
             {
                 document.Nom = NomsDocument.AvecVersion(document.Nom, nouveau.Version);
                 if (!string.IsNullOrWhiteSpace(document.Designation))
                     document.Designation = NomsDocument.AvecVersion(document.Designation, nouveau.Version);
             }
+            // Créé par une procédure stockée : le journal ne le voit pas de lui-même.
+            const string table = "Document_Entete";
+            context.AuditLogs.Add(new AuditLog
+            {
+                TableName = table, EntityId = document.Id.ToString(), EntityLabel = document.Nom,
+                RootTable = table, RootId = document.Id.ToString(), RootLabel = document.Nom, OccurredAt = DateTime.Now,
+                Action = ActionsAudit.Creation, Changes = JsonSerializer.Serialize(new { document.Nom, document.Statut, motif })
+            });
+        }
         await context.SaveChangesAsync();
         return (nouveau, documents.Count);
     }

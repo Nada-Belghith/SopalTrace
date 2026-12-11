@@ -199,7 +199,7 @@
         <p class="m-0 text-red-700"><i class="pi pi-exclamation-triangle mr-1"></i>{{ externeManquant.carte.raisonManquant }}</p>
         <p v-if="externeManquant.carte.nomFichier" class="m-0 text-slate-600">Nom attendu : <span class="font-mono font-bold">{{ externeManquant.carte.nomFichier }}</span></p>
         <!-- Relance : e-mail au service qui dépose ce document, avec le lien de dépôt prérempli -->
-        <template v-if="externeManquant.carte.numerosRelance">
+        <template v-if="peutRelancer && externeManquant.carte.numerosRelance">
           <button type="button" @click="relancer" :disabled="relance.envoi || !!relance.message"
                   class="self-start inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold border-0 cursor-pointer">
             <i class="pi" :class="relance.envoi ? 'pi-spin pi-spinner' : 'pi-send'"></i> Relancer le service
@@ -207,7 +207,7 @@
           <p v-if="relance.message" class="m-0 text-emerald-700"><i class="pi pi-check mr-1"></i>{{ relance.message }}</p>
           <p v-if="relance.erreur" class="m-0 text-red-700">{{ relance.erreur }}</p>
         </template>
-        <p v-else class="m-0 text-xs text-slate-500">Relance impossible pour l'instant : ce document ne peut pas encore être désigné (numéros inconnus).</p>
+        <p v-else-if="peutRelancer" class="m-0 text-xs text-slate-500">Relance impossible pour l'instant : ce document ne peut pas encore être désigné (numéros inconnus).</p>
       </div>
     </Dialog>
 
@@ -265,9 +265,13 @@ import LienRattacherModele from '@/components/Qualite/LienRattacherModele.vue'
 import PdfDocumentQualite from '@/components/Qualite/PdfDocumentQualite.vue'
 import rapportsService, { ouvrirPdf } from '@/services/rapportsService'
 import documentsExternesService from '@/services/documentsExternesService'
+import { DROITS } from '@/constants/droits'
+import { useDroitsStore } from '@/stores/droitsStore'
 
 const route = useRoute()
 const router = useRouter()
+const droitsStore = useDroitsStore()
+const peutRelancer = computed(() => droitsStore.peut(DROITS.documentsExternes.relancer))
 
 const recherche = ref(route.query.of ?? '')
 const resultat = ref(null)
@@ -439,6 +443,10 @@ const ouvrirExterne = async (c, numeroOf) => {
   if (!c.documentId) {
     Object.assign(relance, { envoi: false, message: '', erreur: '' })
     externeManquant.value = { carte: c, numeroOf }
+    return
+  }
+  if (!droitsStore.peut(DROITS.documentsExternes.tous, DROITS.documentsExternes.deposer)) {
+    erreur.value = 'Votre profil ne permet pas d\'ouvrir les documents externes.'
     return
   }
   try {

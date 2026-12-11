@@ -123,7 +123,7 @@ public class DocumentExterneRepository : IDocumentExterneRepository
                     || (d.CustomerOrderReference != null && referencesClient.Contains(d.CustomerOrderReference))
                     || (numeroOf != null && d.ManufacturingOrderNumber == numeroOf)))
             .Select(d => new DocumentExterneEnVigueur(d.Id, d.TypeCode, d.FileName!, d.ControlReportNumber, d.ArticleCode, d.DeliveryNoteNumber,
-                d.ManufacturingOrderNumber, d.SupplierOrderNumber, d.CustomerOrderReference, d.UploadedAt, d.UploadedByNavigation.Intusr0))
+                d.ManufacturingOrderNumber, d.SupplierOrderNumber, d.CustomerOrderReference, d.UploadedAt, d.UploadedByNavigation.Nom))
             .ToListAsync();
     }
 
@@ -149,7 +149,7 @@ public class DocumentExterneRepository : IDocumentExterneRepository
         NomFichierOrigine = d.OriginalFileName,
         EmpreinteSha256 = d.ContentSha256,
         DeposePar = d.UploadedBy,
-        DeposeParNom = d.UploadedByNavigation.Intusr0,
+        DeposeParNom = d.UploadedByNavigation.Nom,
         DeposeLe = d.UploadedAt,
         RemplaceLe = d.SupersededAt,
         RemplaceDocumentId = d.ReplacesDocumentId,

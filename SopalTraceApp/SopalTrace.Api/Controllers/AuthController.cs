@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using SopalTrace.Api.Authentification;
 using SopalTrace.Application.DTOs.Auth;
 using SopalTrace.Application.Interfaces;
 using System.Security.Claims;
@@ -13,7 +14,7 @@ namespace SopalTrace.Api.Controllers;
 [EnableRateLimiting(PolitiquesDebit.Authentification)]
 public class AuthController : ControllerBase
 {
-    private const string CookieRefresh = "refreshToken";
+    private const string CookieRefresh = CookieRafraichissement.Nom;
 
     private readonly IAuthService _authService;
 
@@ -105,6 +106,11 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> Logout()
     {
+        // Mode Windows : le navigateur ne présente son ticket que si on le lui demande ; sans lui, la déconnexion ne serait
+        // pas journalisée.
+        if (User.Identity?.IsAuthenticated != true && AuthentificationWindows.EstModeWindows(HttpContext))
+            return Challenge();
+
         Guid? userId = Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
         await _authService.LogoutAsync(Request.Cookies[CookieRefresh], userId, User.FindFirst("matricule")?.Value);
 
@@ -112,17 +118,5 @@ public class AuthController : ControllerBase
         return Ok(new { message = "Déconnexion réussie." });
     }
 
-    private void SetRefreshTokenCookie(string refreshToken)
-    {
-        Response.Cookies.Append(CookieRefresh, refreshToken, new CookieOptions
-        {
-            HttpOnly = true,
-            Expires = DateTimeOffset.Now.AddDays(7),
-            // Un navigateur ignore un cookie Secure reçu en HTTP (hors localhost) : sur un serveur de test en
-            // http://<ip>, la session ne se renouvellerait plus. Secure dès que la requête est en HTTPS
-            // (directement ou derrière nginx, via X-Forwarded-Proto).
-            Secure = Request.IsHttps,
-            SameSite = SameSiteMode.Strict
-        });
-    }
+    private void SetRefreshTokenCookie(string refreshToken) => CookieRafraichissement.Ecrire(Request, Response, refreshToken);
 }

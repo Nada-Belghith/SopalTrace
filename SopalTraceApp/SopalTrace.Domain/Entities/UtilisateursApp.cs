@@ -7,17 +7,11 @@ public partial class UtilisateursApp
 {
     public Guid Id { get; set; }
 
-    public string Matricule { get; set; } = null!;
-
-    public string NomComplet { get; set; } = null!;
-
-    public string Email { get; set; } = null!;
+    public int EmployeId { get; set; }
 
     public string? MotDePasseHash { get; set; }
 
-    public string? RoleApp { get; set; }
-
-    public string? IntituleMetier { get; set; }
+    public int? RoleId { get; set; }
 
     public string AccountStatus { get; set; } = null!;
 
@@ -47,9 +41,9 @@ public partial class UtilisateursApp
 
     public Guid SecurityStamp { get; set; }
 
-    public virtual Autili MatriculeNavigation { get; set; } = null!;
+    public virtual Employe Employe { get; set; } = null!;
 
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 
-    public virtual AppRole? RoleAppNavigation { get; set; }
+    public virtual AppRole? Role { get; set; }
 }

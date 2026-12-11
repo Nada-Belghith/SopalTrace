@@ -6,7 +6,7 @@
     <div class="mb-10 flex justify-between items-start">
       <EnTetePage :titre="isModeleFabRoute ? 'Modèles de fabrication' : 'Documents génériques'"
                   :sous-titre="isModeleFabRoute ? 'Visualisez et gérez vos plans de contrôle génériques pour la fabrication.' : 'Visualisez et gérez vos plans de contrôle génériques existants.'" />
-      <div v-if="isModeleFabRoute">
+      <div v-if="isModeleFabRoute && droitsStore.peut(DROITS.modelesFabrication.creer)">
         <router-link to="/dev/fab/nouveau" class="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
           <i class="pi pi-plus font-bold"></i> NOUVEAU MODÈLE
         </router-link>
@@ -159,17 +159,17 @@
 
             <!-- Actions -->
             <div class="flex items-center gap-1 transition-opacity">
-               <button v-if="!isReadOnlyGenericHub && (plan.statut === 'ACTIF' || plan.statut === 'BROUILLON')" @click.stop="editer(plan.category, plan.id)" class="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors" title="Éditer">
+               <button v-if="peutModifier(plan) && (plan.statut === 'ACTIF' || plan.statut === 'BROUILLON')" @click.stop="editer(plan.category, plan.id)" class="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors" title="Éditer">
                  <i class="pi pi-pencil"></i>
                </button>
 
-               <button v-if="!isReadOnlyGenericHub && plan.statut === 'ARCHIVE' && !activeCombinations.has(`${plan.category || ''}-${plan.nature || ''}-${plan.operation || ''}-${plan.type || ''}-${plan.poste || ''}`)" 
+               <button v-if="peutModifier(plan) && plan.statut === 'ARCHIVE' && !activeCombinations.has(`${plan.category || ''}-${plan.nature || ''}-${plan.operation || ''}-${plan.type || ''}-${plan.poste || ''}`)" 
                        @click.stop="editer(plan.category, plan.id, true)" 
                        class="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded transition-colors" title="Mettre à niveau">
                  <i class="pi pi-arrow-circle-up"></i>
                </button>
 
-               <button v-if="!isReadOnlyGenericHub && plan.statut === 'ACTIF'" @click.stop="confirmArchivage(plan)" class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors" title="Archiver">
+               <button v-if="peutArchiver(plan) && plan.statut === 'ACTIF'" @click.stop="confirmArchivage(plan)" class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors" title="Archiver">
                  <i class="pi pi-box"></i>
                </button>
 
@@ -217,9 +217,11 @@ import ConfirmDialog from 'primevue/confirmdialog';
 import Toast from 'primevue/toast';
 import Paginator from 'primevue/paginator';
 import apiClient from '@/services/apiClient';
-import { useAuthStore } from '@/stores/authStore';
+import { useActionsDocument } from '@/composables/useActionsDocument';
+import { DROITS } from '@/constants/droits';
+import { useDroitsStore } from '@/stores/droitsStore';
 
-const authStore = useAuthStore();
+const droitsStore = useDroitsStore();
 
 const router = useRouter();
 const route = useRoute();
@@ -227,7 +229,7 @@ const toast = useToast();
 const confirm = useConfirm();
 
 const isModeleFabRoute = computed(() => route.path === '/dev/fab/modeles');
-const isReadOnlyGenericHub = computed(() => !isModeleFabRoute.value && authStore.userRole === 'RESPONSABLE_DI');
+const { peutModifier, peutArchiver } = useActionsDocument('MODELE_FAB');
 const activeTab = ref(isModeleFabRoute.value ? 'FAB' : 'ALL');
 const searchQuery = ref('');
 const selectedOperation = ref('');

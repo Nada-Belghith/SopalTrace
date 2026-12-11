@@ -21,7 +21,7 @@ public partial class ReportTemplateAssignment
 
     public DateTime AssignedAt { get; set; }
 
-    public virtual Autili? AssignedByNavigation { get; set; }
+    public virtual Employe? AssignedByNavigation { get; set; }
 
     public virtual RefFormulaire? Form { get; set; }
 

@@ -16,10 +16,15 @@ import EnTetePage from '@/components/Shared/EnTetePage.vue'
 import PanneauModeleFormulaire from '@/components/Qualite/PanneauModeleFormulaire.vue'
 import ChoixFichierExcel from '@/components/Qualite/ChoixFichierExcel.vue'
 import { useAppToast } from '@/composables/useAppToast'
+import { DROITS } from '@/constants/droits'
+import { useDroitsStore } from '@/stores/droitsStore'
 import rapportsService, { ouvrirPdf, telechargerBlob } from '@/services/rapportsService'
 import { NATURES_FORMULAIRE, STATUTS_DEMANDE, libelleDemande } from '@/constants/demandesModele'
 
 const toast = useAppToast()
+const droitsStore = useDroitsStore()
+/** Rattacher un modèle Excel, traiter une demande ou changer le modèle par défaut. */
+const peutPublier = computed(() => droitsStore.peut(DROITS.modelesExcel.publier))
 const route = useRoute()
 
 const roles = ref([])          // [{ role, libelle, nature, modeles: [{ code, nom }], formulaires }]
@@ -159,7 +164,7 @@ onMounted(async () => {
   if (ligne) {
     onglet.value = 'FORMULAIRES'
     filtreRole.value = ligne.r.role
-    if (!ligne.f.modeleActuel) panneau.value = `formulaire-${ligne.f.id}`
+    if (peutPublier.value && !ligne.f.modeleActuel) panneau.value = `formulaire-${ligne.f.id}`
   }
 })
 </script>
@@ -199,7 +204,7 @@ onMounted(async () => {
                   · {{ formaterDate(d.demandeLe) }} par {{ d.demandeParNom || d.demandePar || "l'application" }}
                 </span>
               </span>
-              <button v-if="panneau !== `demande-${d.id}`" type="button" @click="traiterDemande(d)"
+              <button v-if="peutPublier && panneau !== `demande-${d.id}`" type="button" @click="traiterDemande(d)"
                       class="self-start md:self-auto min-h-[36px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold border-0 cursor-pointer flex items-center gap-1">
                 <i class="pi pi-link"></i> Traiter
               </button>
@@ -289,7 +294,7 @@ onMounted(async () => {
                   <span v-else class="px-2 py-1 rounded-lg border text-xs font-semibold bg-red-50 text-red-700 border-red-200" :title="f.messageModeleManquant">
                     {{ !role.modeles.length ? 'Aucun modèle pour ce type' : f.modeleManquant === 'STRUCTURE_MODIFIEE' ? 'Colonnes changées : modèle à rattacher' : 'Modèle à rattacher' }}
                   </span>
-                  <button v-if="f.demandeEnAttente" type="button" @click="traiterDemande(f.demandeEnAttente)"
+                  <button v-if="peutPublier && f.demandeEnAttente" type="button" @click="traiterDemande(f.demandeEnAttente)"
                           class="min-h-[36px] px-3 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold border border-blue-200 cursor-pointer flex items-center gap-1"
                           :title="f.demandeEnAttente.motif || ''">
                     <i class="pi pi-inbox"></i> Demande en attente · traiter
@@ -299,7 +304,7 @@ onMounted(async () => {
                           class="min-h-[36px] px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer">
                     <i class="pi pi-eye"></i> Aperçu
                   </button>
-                  <button v-if="role.modeles.length && !f.modeleActuel && !f.demandeEnAttente && panneau !== `formulaire-${f.id}`" type="button"
+                  <button v-if="peutPublier && role.modeles.length && !f.modeleActuel && !f.demandeEnAttente && panneau !== `formulaire-${f.id}`" type="button"
                           @click="panneau = `formulaire-${f.id}`"
                           class="min-h-[36px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold border-0 cursor-pointer flex items-center gap-1">
                     <i class="pi pi-link"></i> Rattacher
@@ -368,7 +373,7 @@ onMounted(async () => {
                         class="min-h-[36px] px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer">
                   <i class="pi pi-eye"></i> Aperçu
                 </button>
-                <button v-if="parDefaut?.codeModele !== m.code" type="button"
+                <button v-if="peutPublier && parDefaut?.codeModele !== m.code" type="button"
                         @click="parDefaut = { codeModele: m.code, fichier: null, motif: '', resultat: null }"
                         class="min-h-[36px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border-0 cursor-pointer flex items-center gap-1">
                   <i class="pi pi-upload"></i> Nouveau fichier

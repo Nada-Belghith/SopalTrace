@@ -31,7 +31,7 @@ public partial class ExecRegistreTracabilite
 
     public string? CancellationReason { get; set; }
 
-    public virtual Autili? CancelledByNavigation { get; set; }
+    public virtual Employe? CancelledByNavigation { get; set; }
 
     public virtual Team? EquipeNavigation { get; set; }
 
@@ -41,7 +41,7 @@ public partial class ExecRegistreTracabilite
 
     public virtual ICollection<ExecRegistreTracabiliteComposant> ExecRegistreTracabiliteComposants { get; set; } = new List<ExecRegistreTracabiliteComposant>();
 
-    public virtual Autili? MatriculeOperateurNavigation { get; set; }
+    public virtual Employe? MatriculeOperateurNavigation { get; set; }
 
     public virtual ExecControleOfSession? Session { get; set; }
 }

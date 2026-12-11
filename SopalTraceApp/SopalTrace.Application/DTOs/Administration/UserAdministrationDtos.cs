@@ -14,20 +14,23 @@ public static class AccountStatuses
     public const string Rejected = AccountStates.Rejected;
     public const string Disabled = AccountStates.Disabled;
     public const string Locked = "LOCKED";
+    /// <summary>Employé actif de l'ERP sans compte SopalTrace : l'administrateur peut lui donner accès.</summary>
+    public const string NoAccount = "NO_ACCOUNT";
 
-    public static readonly string[] All = { PendingApproval, Invited, Active, Rejected, Disabled, Locked };
+    public static readonly string[] All = { PendingApproval, Invited, Active, Rejected, Disabled, Locked, NoAccount };
 }
 
 public record PagedResult<T>(List<T> Items, int Total, int Page, int PageSize);
 
 /// <summary>
-/// Role / RoleLabel sont vides pour une demande sans rôle proposé. ReviewedBy / ReviewedAt / ReviewComment :
+/// Ligne de la table des utilisateurs : un employé de l'ERP, avec ou sans compte (NO_ACCOUNT).
+/// Role / RoleLabel sont vides pour une demande sans rôle proposé ; sans compte : rôle pré-attribué éventuel. ReviewedBy / ReviewedAt / ReviewComment :
 /// décision de l'administrateur sur la demande d'accès (motif du refus, commentaire d'approbation).
 /// </summary>
 public record UserAccountDto(
     string Matricule,
     string FullName,
-    string Email,
+    string? Email,
     string? Role,
     string? RoleLabel,
     string? JobTitle,
@@ -39,16 +42,25 @@ public record UserAccountDto(
     DateTime? InvitationExpiresAt,
     string? ReviewedBy,
     DateTime? ReviewedAt,
-    string? ReviewComment);
+    string? ReviewComment,
+    // Compte Windows du domaine (null : l'utilisateur n'en a pas, il se connecte par le formulaire).
+    string? WindowsAccount = null,
+    // Voir MethodesConnexion : WINDOWS, FORM ou WINDOWS_AND_FORM.
+    string AuthMethod = MethodesConnexion.Formulaire,
+    bool HasPassword = false,
+    bool ErpActive = true);
 
 public record RoleDto(string Code, string Label);
 
 public class UserSearchCriteria
 {
-    /// <summary>Recherche dans le matricule, le nom et l'e-mail.</summary>
-    public string? Search { get; set; }
+    public string? Matricule { get; set; }
+    public string? Name { get; set; }
+    public string? WindowsAccount { get; set; }
     public string? Role { get; set; }
     public string? Status { get; set; }
+    /// <summary>WINDOWS : comptes liés à un compte Windows ; FORM : comptes qui n'en ont pas.</summary>
+    public string? AuthMethod { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 20;
 }
@@ -56,6 +68,9 @@ public class UserSearchCriteria
 public record ChangeUserRoleRequest(string Role);
 
 public record ChangeUserDisabledRequest(bool IsDisabled);
+
+/// <summary>Accès donné à un employé qui n'a pas encore de compte ; l'identité vient de l'annuaire (Employe).</summary>
+public record CreateAccountRequest(string Role);
 
 /// <summary>Accorde l'accès : rôle attribué et commentaire facultatif (tracé).</summary>
 public record ApproveAccessRequest(string Role, string? Comment);
@@ -73,10 +88,13 @@ public record SetPreassignedRoleRequest(string Role);
 
 public record RoleCountDto(string Role, string RoleLabel, int Users);
 
-public record ConnectionLogEntryDto(DateTime? Date, string Matricule, string? FullName, string Action, string? Details);
+public record ConnectionLogEntryDto(DateTime? Date, string Matricule, string? FullName, string Action, string? Details, string? IpAddress);
 
 public class ConnectionLogCriteria
 {
+    public DateTime? From { get; set; }
+    /// <summary>Jour compris.</summary>
+    public DateTime? To { get; set; }
     public string? Matricule { get; set; }
     public string? Action { get; set; }
     public int Page { get; set; } = 1;

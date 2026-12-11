@@ -99,7 +99,7 @@
             <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Prochaines étapes</p>
             <div class="flex items-start gap-2 text-xs text-slate-300">
               <i class="pi pi-1 text-blue-400 mt-0.5"></i>
-              <span>Un administrateur valide votre demande et vous attribue un rôle (sauf si votre accès a été préparé à l'avance)</span>
+              <span>Un administrateur valide votre demande et vous attribue un profil (sauf si votre accès a été préparé à l'avance)</span>
             </div>
             <div class="flex items-start gap-2 text-xs text-slate-300">
               <i class="pi pi-2 text-blue-400 mt-0.5"></i>

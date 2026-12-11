@@ -1,23 +1,28 @@
 using SopalTrace.Domain.Constants;
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
+using SopalTrace.Application.DTOs.QualityPlans.Hub;
 using SopalTrace.Application.Interfaces;
 using System;
 using System.Threading.Tasks;
 
-using Microsoft.AspNetCore.Authorization;
 
 namespace SopalTrace.Api.Controllers;
 
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+// Écriture : le droit dépend du type et du statut du document, il est vérifié dans l'action.
+[Autoriser(Droits.TableauBord.Documents, Droits.Documents.Consulter, Droits.ModelesFabrication.Consulter, Droits.PlansFabrication.Consulter,
+    Droits.Structures.Consulter)]
 [Route("api/hub")]
 [ApiController]
 public class HubController : ControllerBase
 {
     private readonly IHubService _service;
+    private readonly IDroitsParRole _droits;
 
-    public HubController(IHubService service)
+    public HubController(IHubService service, IDroitsParRole droits)
     {
         _service = service;
+        _droits = droits;
     }
 
     /// <summary>Compteurs du tableau de bord superviseur : documents génériques / spécifiques par statut et par type.</summary>
@@ -46,20 +51,28 @@ public class HubController : ControllerBase
     }
 
     /// <summary>
-    /// Archiver, réactiver ou supprimer un brouillon : le superviseur qualité (documents qualité), le responsable DI pour la
-    /// fabrication seulement, l'administrateur. Le responsable qualité consulte sans modifier.
+    /// Le type vient du document lui-même, pas de l'adresse : un droit sur un type ne doit pas agir sur un autre. Document
+    /// introuvable : le type annoncé, l'action répond ensuite « introuvable ».
     /// </summary>
-    private const string RolesModification = RolesApp.Admin + "," + RolesApp.SuperviseurQualite + "," + RolesApp.ResponsableDI;
-    private const string CategorieFabrication = "FAB";
+    private async Task<EtatDocumentDto> EtatAsync(string category, Guid id, string typeFabrication) =>
+        await _service.GetEtatAsync(id) ?? new EtatDocumentDto(category.ToUpperInvariant() switch
+        {
+            "FAB" => typeFabrication,
+            "VM" => TypesDocument.VerifMachine,
+            "ECH" => TypesDocument.PlanEchantillonnage,
+            _ => TypesDocument.PlanAssemblage
+        }, null);
 
-    private bool HorsDeSonPerimetre(string category) =>
-        User.IsInRole(RolesApp.ResponsableDI) && !string.Equals(category, CategorieFabrication, StringComparison.OrdinalIgnoreCase);
+    private async Task<bool> PeutChangerStatutAsync(string category, Guid id, string typeFabrication, string statut)
+    {
+        var etat = await EtatAsync(category, id, typeFabrication);
+        return await _droits.PossedeAsync(User, DroitsDocument.De(etat.TypeDocumentCode).PourStatut(etat.Statut, statut));
+    }
 
-    [Authorize(Roles = RolesModification)]
     [HttpPut("modeles/{category}/{id}/statut")]
     public async Task<IActionResult> ChangerStatutModele(string category, Guid id, [FromQuery] string statut)
     {
-        if (HorsDeSonPerimetre(category)) return Forbid();
+        if (!await PeutChangerStatutAsync(category, id, TypesDocument.ModeleFabrication, statut)) return Forbid();
         if (statut != StatutsPlan.Actif && statut != StatutsPlan.Archive)
         {
             return BadRequest("Le statut doit être ACTIF ou ARCHIVE.");
@@ -74,11 +87,10 @@ public class HubController : ControllerBase
         return Ok(new { success = true, message = $"Le modèle a été passé en {statut}." });
     }
 
-    [Authorize(Roles = RolesModification)]
     [HttpPut("plans/{category}/{id}/statut")]
     public async Task<IActionResult> ChangerStatutPlan(string category, Guid id, [FromQuery] string statut)
     {
-        if (HorsDeSonPerimetre(category)) return Forbid();
+        if (!await PeutChangerStatutAsync(category, id, TypesDocument.PlanFabrication, statut)) return Forbid();
         if (statut != StatutsPlan.Actif && statut != StatutsPlan.Archive)
         {
             return BadRequest("Le statut doit être ACTIF ou ARCHIVE.");
@@ -93,11 +105,12 @@ public class HubController : ControllerBase
         return Ok(new { success = true, message = $"Le plan a été passé en {statut}." });
     }
 
-    [Authorize(Roles = RolesModification)]
     [HttpDelete("plans/{category}/{id}")]
     public async Task<IActionResult> SupprimerBrouillonPlan(string category, Guid id)
     {
-        if (HorsDeSonPerimetre(category)) return Forbid();
+        var etat = await EtatAsync(category, id, TypesDocument.PlanFabrication);
+        if (DroitsDocument.De(etat.TypeDocumentCode).Supprimer is not { } droit || !await _droits.PossedeAsync(User, droit)) return Forbid();
+
         var deleted = await _service.SupprimerBrouillonPlanAsync(category, id);
         if (!deleted)
         {

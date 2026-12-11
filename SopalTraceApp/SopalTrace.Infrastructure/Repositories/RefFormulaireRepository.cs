@@ -1,3 +1,4 @@
+using Sopal.Audit;
 using SopalTrace.Domain.Constants;
 using SopalTrace.Application.Interfaces;
 using SopalTrace.Domain.Entities;
@@ -101,8 +102,8 @@ public class RefFormulaireRepository : IRefFormulaireRepository
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
             // Formulaire jamais utilisé : son code n'est encore qu'un projet (la base refuse si un document l'utilise).
-            await _context.RefFormulaires.Where(f => f.Id == formulaireId)
-                .ExecuteUpdateAsync(s => s.SetProperty(f => f.CodeReference, nouveauCode));
+            var formulaire = _context.RefFormulaires.Where(f => f.Id == formulaireId);
+            await _context.EcrireAvecAuditAsync(formulaire, () => formulaire.ExecuteUpdateAsync(s => s.SetProperty(f => f.CodeReference, nouveauCode)));
             await _context.ReportTemplateInitialForms.Where(i => i.FormCodeReference == ancienCode)
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.FormCodeReference, nouveauCode));
             await transaction.CommitAsync();
@@ -192,9 +193,8 @@ public class RefFormulaireRepository : IRefFormulaireRepository
 
     public async Task UpdateStatutAsync(Guid formulaireId, string statut)
     {
-        await _context.RefFormulaires
-            .Where(f => f.Id == formulaireId)
-            .ExecuteUpdateAsync(s => s.SetProperty(f => f.Statut, statut));
+        var formulaire = _context.RefFormulaires.Where(f => f.Id == formulaireId);
+        await _context.EcrireAvecAuditAsync(formulaire, () => formulaire.ExecuteUpdateAsync(s => s.SetProperty(f => f.Statut, statut)));
     }
 
     public async Task<System.Collections.Generic.List<RefFormulaireColonneDef>> GetColonnesActivesByFormulaireIdAsync(Guid formulaireId)
@@ -228,9 +228,8 @@ public class RefFormulaireRepository : IRefFormulaireRepository
 
         if (idsToSoftDelete.Any())
         {
-            await _context.RefFormulaireColonneDefs
-                .Where(c => idsToSoftDelete.Contains(c.Id))
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Actif, false));
+            var retirees = _context.RefFormulaireColonneDefs.Where(c => idsToSoftDelete.Contains(c.Id));
+            await _context.EcrireAvecAuditAsync(retirees, () => retirees.ExecuteUpdateAsync(s => s.SetProperty(c => c.Actif, false)));
         }
 
         // 2. Colonnes à insérer (nouvelles)
@@ -269,14 +268,13 @@ public class RefFormulaireRepository : IRefFormulaireRepository
             // Update only if something changed or it was deactivated
             if (existing.LabelAffiche != label || existing.TypeValeur != type || existing.InsertAfter != insertAfter || existing.TargetTable != targetTable || !existing.Actif)
             {
-                await _context.RefFormulaireColonneDefs
-                    .Where(c => c.Id == existing.Id)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(c => c.LabelAffiche, label)
-                        .SetProperty(c => c.TypeValeur, type)
-                        .SetProperty(c => c.InsertAfter, insertAfter)
-                        .SetProperty(c => c.TargetTable, targetTable)
-                        .SetProperty(c => c.Actif, true));
+                var colonne = _context.RefFormulaireColonneDefs.Where(c => c.Id == existing.Id);
+                await _context.EcrireAvecAuditAsync(colonne, () => colonne.ExecuteUpdateAsync(s => s
+                    .SetProperty(c => c.LabelAffiche, label)
+                    .SetProperty(c => c.TypeValeur, type)
+                    .SetProperty(c => c.InsertAfter, insertAfter)
+                    .SetProperty(c => c.TargetTable, targetTable)
+                    .SetProperty(c => c.Actif, true)));
             }
         }
 
@@ -316,9 +314,10 @@ public class RefFormulaireRepository : IRefFormulaireRepository
                 var ordre = active ? index : existante.DisplayOrder;
                 if (existante.Active != active || existante.DisplayOrder != ordre)
                 {
-                    await _context.ColumnAllowedValues
-                        .Where(v => v.Id == existante.Id)
-                        .ExecuteUpdateAsync(u => u.SetProperty(v => v.Active, active).SetProperty(v => v.DisplayOrder, ordre));
+                    var proposee = _context.ColumnAllowedValues.Where(v => v.Id == existante.Id);
+                    await _context.EcrireAvecAuditAsync(proposee,
+                        () => proposee.ExecuteUpdateAsync(u => u.SetProperty(v => v.Active, active).SetProperty(v => v.DisplayOrder, ordre)),
+                        racine: (typeof(RefFormulaire), formulaireId));
                 }
             }
 
@@ -361,46 +360,48 @@ public class RefFormulaireRepository : IRefFormulaireRepository
         // La Nième équipe configurée (dans l'ordre reçu) correspond au code d'équipe EN.
         var configurees = parsedEquipes.Where(p => !string.IsNullOrWhiteSpace(p.Nom)).ToList();
 
-        // 1. Désactivation de toutes les équipes : les codes sont réattribués sans conflit
-        //    avec l'unicité (une seule équipe active par code et par formulaire).
-        await _context.RefFormulaireEquipes
-            .Where(e => e.FormulaireId == formulaireId && e.Actif)
-            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Actif, false));
-
         var nouvelles = new System.Collections.Generic.List<RefFormulaireEquipe>();
-        for (var position = 0; position < configurees.Count; position++)
+        var equipes = _context.RefFormulaireEquipes.Where(e => e.FormulaireId == formulaireId);
+        await _context.EcrireAvecAuditAsync(equipes, async () =>
         {
-            var p = configurees[position];
-            // Équipe choisie par le superviseur ; à défaut (ancien format), la Nième équipe est EN.
-            var codeEquipe = string.IsNullOrWhiteSpace(p.Code) ? Equipes.PourPosition(position) : p.Code.Trim().ToUpperInvariant();
+            nouvelles.Clear();
+            // 1. Désactivation de toutes les équipes : les codes sont réattribués sans conflit
+            //    avec l'unicité (une seule équipe active par code et par formulaire).
+            await equipes.Where(e => e.Actif).ExecuteUpdateAsync(s => s.SetProperty(e => e.Actif, false));
 
-            if (existingByName.TryGetValue(p.Nom, out var existante))
+            for (var position = 0; position < configurees.Count; position++)
             {
-                // 2. Réactivation des équipes conservées, avec leur position et leurs horaires
-                await _context.RefFormulaireEquipes
-                    .Where(e => e.Id == existante.Id)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(e => e.TeamCode, codeEquipe)
-                        .SetProperty(e => e.HeureDebut, p.Debut)
-                        .SetProperty(e => e.HeureFin, p.Fin)
-                        .SetProperty(e => e.OrdreAffiche, position)
-                        .SetProperty(e => e.Actif, true));
-            }
-            else
-            {
-                nouvelles.Add(new RefFormulaireEquipe
+                var p = configurees[position];
+                // Équipe choisie par le superviseur ; à défaut (ancien format), la Nième équipe est EN.
+                var codeEquipe = string.IsNullOrWhiteSpace(p.Code) ? Equipes.PourPosition(position) : p.Code.Trim().ToUpperInvariant();
+
+                if (existingByName.TryGetValue(p.Nom, out var existante))
                 {
-                    Id = Guid.NewGuid(),
-                    FormulaireId = formulaireId,
-                    TeamCode = codeEquipe,
-                    NomEquipe = p.Nom,
-                    HeureDebut = p.Debut,
-                    HeureFin = p.Fin,
-                    OrdreAffiche = position,
-                    Actif = true
-                });
+                    // 2. Réactivation des équipes conservées, avec leur position et leurs horaires
+                    await equipes.Where(e => e.Id == existante.Id)
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(e => e.TeamCode, codeEquipe)
+                            .SetProperty(e => e.HeureDebut, p.Debut)
+                            .SetProperty(e => e.HeureFin, p.Fin)
+                            .SetProperty(e => e.OrdreAffiche, position)
+                            .SetProperty(e => e.Actif, true));
+                }
+                else
+                {
+                    nouvelles.Add(new RefFormulaireEquipe
+                    {
+                        Id = Guid.NewGuid(),
+                        FormulaireId = formulaireId,
+                        TeamCode = codeEquipe,
+                        NomEquipe = p.Nom,
+                        HeureDebut = p.Debut,
+                        HeureFin = p.Fin,
+                        OrdreAffiche = position,
+                        Actif = true
+                    });
+                }
             }
-        }
+        });
 
         // 3. Ajout des nouvelles équipes
         if (nouvelles.Count > 0)

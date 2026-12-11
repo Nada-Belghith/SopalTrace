@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using SopalTrace.Api.Autorisation;
 using SopalTrace.Application.DTOs;
 using SopalTrace.Application.DTOs.QualityPlans.Echantillonnage;
 using SopalTrace.Application.Interfaces;
@@ -6,13 +7,12 @@ using System;
 using System.Threading.Tasks;
 
 using SopalTrace.Domain.Constants;
-using Microsoft.AspNetCore.Authorization;
 using FluentValidation;
 using SopalTrace.Application.Utilities;
 
 namespace SopalTrace.Api.Controllers;
 
-[Authorize(Roles = RolesApp.Admin + "," + RolesApp.ResponsableDI + "," + RolesApp.ResponsableQualite + "," + RolesApp.SuperviseurQualite)]
+[Autoriser(Droits.Documents.Consulter)]
 [ApiController]
 [Route("api/documents-echantillonnage")]
 public class DocumentEchantillonnageController : ControllerBase
@@ -46,7 +46,7 @@ public class DocumentEchantillonnageController : ControllerBase
         return Ok(new { success = true, data = plan, message = "Document récupéré avec succès." });
     }
 
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Echantillonnage.Creer)]
     [HttpPost]
     public async Task<IActionResult> CreateDocument([FromBody] CreateDocumentEchantillonnageRequestDto request)
     {
@@ -58,7 +58,7 @@ public class DocumentEchantillonnageController : ControllerBase
         return Ok(new { success = true, data = newId, message = "Document créé avec succès." });
     }
 
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Echantillonnage.Modifier)]
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateDocument(Guid id, [FromBody] UpdateDocumentEchantillonnageRequestDto request)
     {
@@ -69,7 +69,7 @@ public class DocumentEchantillonnageController : ControllerBase
         return Ok(new { success = true, data = id, rowVersion, message = "Document mis à jour avec succès." });
     }
 
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Echantillonnage.Creer, Droits.Echantillonnage.Modifier)]
     [HttpPut("{id}/activer")]
     public async Task<IActionResult> ActivateDocument(Guid id)
     {
@@ -77,8 +77,7 @@ public class DocumentEchantillonnageController : ControllerBase
         return Ok(new { success = true, data = id, message = "Document activé avec succès." });
     }
 
-    // Lecture : rôles de la classe ; écriture : le superviseur qualité (et l'administrateur).
-    [Authorize(Roles = RolesApp.Admin + "," + RolesApp.SuperviseurQualite)]
+    [Autoriser(Droits.Echantillonnage.Modifier)]
     [HttpPost("nouvelle-version")]
     public async Task<IActionResult> CreateNewVersion([FromBody] CreateNewVersionDocumentEchantillonnageRequestDto request)
     {
