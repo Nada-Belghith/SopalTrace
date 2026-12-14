@@ -2,7 +2,8 @@ name: CI SopalTrace
 
 on:
   push:
-    branches: [ "**" ]
+    # Branches de Dependabot : testées par leur pull request seulement (sinon tout tournerait deux fois).
+    branches: [ "**", "!dependabot/**" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:

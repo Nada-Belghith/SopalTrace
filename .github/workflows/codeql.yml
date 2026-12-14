@@ -1,0 +1,71 @@
+name: CodeQL (analyse de sécurité du code)
+
+# Cherche les failles dans le code (injection SQL, XSS, chemins de fichiers, secrets, workflows dangereux…).
+# Résultats : onglet « Security » → « Code scanning » du dépôt ; une nouvelle alerte sur une pull request s'affiche
+# dans ses vérifications. Gratuit tant que le dépôt est public ; en privé, il faut GitHub Advanced Security
+# (payant) : l'analyse est alors simplement sautée.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '30 4 * * 1'   # chaque lundi : nouvelles règles CodeQL appliquées au code qui ne change pas
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyse:
+    name: CodeQL (${{ matrix.langage }})
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.repository.private }}
+    permissions:
+      contents: read
+      security-events: write   # envoi des résultats dans l'onglet Security
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - langage: csharp
+            build-mode: manual
+          - langage: javascript-typescript
+            build-mode: none
+          - langage: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        if: matrix.langage == 'csharp'
+        with:
+          global-json-file: SopalTraceApp/global.json
+          dotnet-version: 10.0.x
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.langage }}
+          build-mode: ${{ matrix.build-mode }}
+          # Règles de sécurité et de qualité ; le code de test et le front compilé ne sont pas analysés.
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - SopalTraceWeb/dist
+              - SopalTraceApp/tests
+              - '**/*.Tests/**'
+
+      # C# : CodeQL observe une vraie compilation (sans les projets de test).
+      - name: Compilation de l'API
+        if: matrix.langage == 'csharp'
+        run: dotnet build SopalTraceApp/SopalTrace.Api/SopalTrace.Api.csproj -c Release
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /langage:${{ matrix.langage }}

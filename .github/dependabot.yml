@@ -1,0 +1,55 @@
+# Dependabot : propose chaque semaine (lundi) les mises à jour des dépendances, sous forme de pull requests vers main.
+# Chaque pull request passe toute la CI (tests, E2E, recette IIS) avant d'être fusionnée à la main.
+# Les failles de sécurité connues (alertes Dependabot) donnent une pull request dès leur publication, sans attendre lundi.
+#
+# Regroupement : une seule pull request par écosystème pour les versions mineures et correctives ; une par paquet pour
+# les versions majeures, qui peuvent casser et se relisent à part.
+version: 2
+
+updates:
+  # API .NET : paquets NuGet de tous les projets de la solution.
+  - package-ecosystem: nuget
+    directory: /SopalTraceApp
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Africa/Tunis }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "deps(api)" }
+    groups:
+      nuget-mineures:
+        update-types: [ minor, patch ]
+
+  # SDK .NET fixé par global.json.
+  - package-ecosystem: dotnet-sdk
+    directory: /SopalTraceApp
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Africa/Tunis }
+    commit-message: { prefix: "deps(sdk)" }
+
+  # Front Vue : paquets npm (package-lock.json).
+  - package-ecosystem: npm
+    directory: /SopalTraceWeb
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Africa/Tunis }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "deps(front)" }
+    groups:
+      npm-mineures:
+        update-types: [ minor, patch ]
+
+  # Images de base des Dockerfile (API, front).
+  - package-ecosystem: docker
+    directories: [ /SopalTraceApp/SopalTrace.Api, /SopalTraceWeb ]
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Africa/Tunis }
+    commit-message: { prefix: "deps(docker)" }
+
+  # Images du déploiement Docker (SQL Server, Gotenberg).
+  - package-ecosystem: docker-compose
+    directory: /SopalTraceApp/deploy
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Africa/Tunis }
+    commit-message: { prefix: "deps(deploy)" }
+
+  # Actions utilisées par la CI.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Africa/Tunis }
+    commit-message: { prefix: "deps(ci)" }
+    groups:
+      actions:
+        patterns: [ "*" ]
