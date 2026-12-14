@@ -11,6 +11,11 @@ Variables : voir configuration.py, plus
     E2E_CONFIGURATION   Debug (défaut) ou Release : sortie de build de l'API utilisée
     E2E_CONNECTION      chaîne de connexion de l'API (défaut : LocalDB + E2E_DB)
     E2E_TMP             dossier des scripts préparés ; avec SQL Server dans Docker, un dossier monté au même chemin
+
+API déjà installée (recette IIS) : l'API n'est pas lancée par ce script, mais redémarrée après chaque base recréée.
+    E2E_API_EXTERNE        commande qui redémarre l'API (ex. recyclage du pool IIS)
+    E2E_SCRIPT_APRES_BASE  script SQL passé sur chaque base recréée (ex. accès du compte de l'API)
+    E2E_JOURNAL_API        dossier des journaux de l'API (Serilog), lus pour compter les erreurs serveur
 """
 import os
 import re
@@ -61,6 +66,11 @@ def recreer_base():
             r = subprocess.run([*SQLCMD, '-d', base, '-b', '-f', '65001', '-i', str(cible)], capture_output=True, text=True)
             if r.returncode != 0:
                 raise SystemExit(f'Échec de {nom} :\n{(r.stdout + r.stderr)[-2000:]}')
+    apres = os.environ.get('E2E_SCRIPT_APRES_BASE')
+    if apres:
+        r = subprocess.run([*SQLCMD, '-d', DB, '-b', '-f', '65001', '-i', apres], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise SystemExit(f'Échec de {apres} :\n{(r.stdout + r.stderr)[-2000:]}')
 
 
 def demarrer_api(journal):
@@ -108,24 +118,64 @@ def attendre_modeles_de_test(secondes=120):
     print("   import des modèles de test incomplet après l'attente (voir le journal de l'API)")
 
 
+def lancer_suites(groupe):
+    echecs = 0
+    for suite in groupe:
+        r = subprocess.run([sys.executable, str(ICI / f'{suite}.py')], cwd=ICI, capture_output=True, text=True,
+                           encoding='utf-8', errors='replace', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+        ko = [l for l in r.stdout.splitlines() if l.startswith('KO')]
+        bilans = re.findall(r'(\d+) OK / (\d+) KO', r.stdout)
+        print(f"{suite}: {' | '.join(f'{a} OK / {b} KO' for a, b in bilans) or 'aucun bilan'}")
+        for l in ko:
+            print('   ' + l[:300])
+        if r.returncode != 0 or not bilans:
+            print('   ' + (r.stderr.strip().splitlines() or ['sortie anormale'])[-1])
+            echecs += 1
+        echecs += sum(int(b) for _, b in bilans)
+    return echecs
+
+
+def executer_sur_api_externe(groupe, commande):
+    """API installée à part (IIS) : redémarrée sur la base neuve, erreurs lues dans ses journaux Serilog."""
+    dossier = os.environ.get('E2E_JOURNAL_API')
+    r = subprocess.run(commande, shell=True, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"Redémarrage de l'API impossible :\n{r.stdout}{r.stderr}")
+    for _ in range(60):
+        try:
+            with urllib.request.urlopen(BASE + '/health', timeout=5) as reponse:
+                if reponse.status == 200:
+                    break
+        except Exception:
+            time.sleep(2)
+    else:
+        raise SystemExit("L'API ne répond pas après son redémarrage.")
+    attendre_modeles_de_test()
+    # Journaux mesurés après le redémarrage : l'ancien processus, privé de sa base recréée, n'est pas compté.
+    tailles = {p: p.stat().st_size for p in Path(dossier).glob('*.txt')} if dossier else {}
+    echecs = lancer_suites(groupe)
+    erreurs = 0
+    if dossier:
+        for p in Path(dossier).glob('*.txt'):
+            with open(p, encoding='utf-8', errors='replace') as f:
+                f.seek(tailles.get(p, 0))
+                lignes = [l for l in f if re.search(r'\[ERR\]|\[FTL\]', l)]
+            erreurs += len(lignes)
+            for l in lignes[:5]:
+                print('   ' + l.strip()[:300])
+    print(f'   erreurs serveur : {erreurs}')
+    return echecs + erreurs
+
+
 def executer(groupe):
     recreer_base()
+    externe = os.environ.get('E2E_API_EXTERNE')
+    if externe:
+        return executer_sur_api_externe(groupe, externe)
     with tempfile.NamedTemporaryFile('w+', suffix='.log', delete=False, encoding='utf-8') as journal:
         api = demarrer_api(journal)
-        echecs = 0
         try:
-            for suite in groupe:
-                r = subprocess.run([sys.executable, str(ICI / f'{suite}.py')], cwd=ICI, capture_output=True, text=True,
-                                   encoding='utf-8', errors='replace', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
-                ko = [l for l in r.stdout.splitlines() if l.startswith('KO')]
-                bilans = re.findall(r'(\d+) OK / (\d+) KO', r.stdout)
-                print(f"{suite}: {' | '.join(f'{a} OK / {b} KO' for a, b in bilans) or 'aucun bilan'}")
-                for l in ko:
-                    print('   ' + l[:300])
-                if r.returncode != 0 or not bilans:
-                    print('   ' + (r.stderr.strip().splitlines() or ['sortie anormale'])[-1])
-                    echecs += 1
-                echecs += sum(int(b) for _, b in bilans)
+            echecs = lancer_suites(groupe)
         finally:
             api.terminate()
             try:

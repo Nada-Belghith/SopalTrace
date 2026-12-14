@@ -29,6 +29,7 @@ function Invoke-Script([string]$Script, [hashtable]$Reglages) {
     # Réglages passés par variables d'environnement : « sqlcmd -v » coupe les chemins « C:\... » au deux-points.
     foreach ($r in $Reglages.GetEnumerator()) { Set-Item "env:SOPAL_$($r.Key)" $r.Value }
     # -b : une erreur SQL donne un code de sortie non nul. -E : compte Windows qui exécute la tâche.
+    $ErrorActionPreference = 'Continue'  # sinon Windows PowerShell 5.1 s'arrête si sqlcmd écrit sur stderr ; échec lu au code retour
     $sortie = & sqlcmd -S $Instance -E -C -b -I -f 65001 -i (Join-Path $PSScriptRoot $Script) 2>&1
     # Lignes de progression de SQL Server retirées : le journal garde les messages des scripts et les erreurs.
     $texte = ($sortie | Where-Object { "$_" -notmatch '^(Processed \d+ pages|(BACKUP|RESTORE) .*successfully processed|\d+ percent processed|The backup set on file \d+ is valid)' } | Out-String).Trim()

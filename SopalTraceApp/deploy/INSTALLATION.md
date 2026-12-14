@@ -1,7 +1,13 @@
 # Installation de SopalTrace sur un serveur
 
-Les images sont construites et testées par la CI, puis publiées sur GitHub Container Registry.
-Le serveur n'a besoin que de **Docker** (avec Docker Compose) : rien n'est compilé sur place.
+Deux façons d'héberger SopalTrace, toutes deux construites et éprouvées par la CI ; rien n'est compilé sur place :
+
+| | Docker | IIS (Windows Server) |
+|---|---|---|
+| Livraison | images sur GitHub Container Registry + `sopaltrace-<version>.zip` | `sopaltrace-iis-<version>.zip` |
+| Base | SQL Server dans un conteneur | SQL Server (Express ou autre), même serveur ou serveur à part |
+| Conversion PDF | service `gotenberg` inclus | service Gotenberg à fournir (voir « Documents générés ») |
+| Installation | « Première installation » ci-dessous | « Installation sous IIS » ci-dessous |
 
 ## Contenu de la livraison
 
@@ -43,6 +49,62 @@ FROM dbo.Employe e JOIN dbo.AppRole r ON r.Code = 'ADMIN' WHERE e.Matricule = '<
 Cette personne s'inscrit ensuite depuis la page d'inscription (matricule + e-mail de l'ERP) et reçoit
 directement son lien d'activation. Les autres comptes se gèrent ensuite dans « Gestion des habilitations » :
 validation ou refus motivé des demandes, rôles pré-attribués avant l'inscription.
+
+## Installation sous IIS (Windows Server)
+
+Paquet `sopaltrace-iis-<version>.zip` (page « Releases » du dépôt) :
+
+| Dossier | Contenu |
+|---|---|
+| `api/` | API publiée (lancée par IIS avec `dotnet SopalTrace.Api.dll`) |
+| `web/` | front compilé |
+| `iis/` | `installer-iis.ps1`, `mettre-a-jour-iis.ps1`, `web.config` de l'API (connexion Windows) et du front |
+| `scripts-sauvegarde/` | sauvegardes automatiques (voir « Sauvegardes de la base ») |
+| `sql/` | `01` et `02` (base neuve) et `Migrations/` (base existante) |
+
+**Prérequis**, installés une fois par la DSI : rôle IIS, **Hosting Bundle .NET 10** (après IIS), **URL Rewrite**,
+**Application Request Routing 3**, `sqlcmd`, et SQL Server (Express suffit). Windows Server 2016 ou plus récent
+(IIS 10, Windows PowerShell 5.1). Le script les vérifie et liste ce qui manque.
+
+Décompresser le paquet, puis dans Windows PowerShell **en tant qu'administrateur**, depuis le dossier `iis` :
+
+```powershell
+# SQL Server Express sur le même serveur
+.\installer-iis.ps1 -AdresseSite 'http://sopaltrace.sopal.local' -MatriculeAdmin '<matricule Sage>'
+
+# SQL Server sur un autre serveur : compte du domaine pour le pool (le même que celui du SPN si connexion Windows)…
+.\installer-iis.ps1 -ServeurSql 'SRV-SQL\SQLEXPRESS' -ComptePool 'SOPAL\svc-sopaltrace' -MotDePassePool '…'
+# … ou compte SQL créé par l'administrateur de la base
+.\installer-iis.ps1 -ServeurSql 'SRV-SQL\SQLEXPRESS' -CompteSql 'sopaltrace_app' -MotDePasseSql '…'
+```
+
+Le script crée la base (`01` + `02`) si elle n'existe pas, deux pools et deux sites (`SopalTrace-Web` sur le port 80,
+qui relaie `/api` vers `SopalTrace-Api` sur le port 5000, fermé au réseau), `appsettings.Production.json` avec une clé
+JWT générée (lisible seulement par les administrateurs et le pool), puis vérifie que tout répond. Il est rejouable.
+
+- Accès SQL du pool : lecture, écriture et procédures stockées (`db_datareader`, `db_datawriter`, `EXECUTE`), ni
+  `db_owner` ni administrateur du serveur. Un compte SQL fourni (`-CompteSql`) doit avoir les mêmes droits.
+- Options : `-ConnexionWindows -Domaines SOPAL,SOPAL.BIZ` (voir « Connexion Windows »), `-GotenbergUrl` (PDF),
+  `-PortFront`, `-PortApi`, `-Racine` (défaut `C:\SopalTrace`).
+- À compléter ensuite dans `C:\SopalTrace\api\appsettings.Production.json` : `EmailSettings` (serveur SMTP de Sopal).
+- Puis installer les sauvegardes, avec le compte du pool pour que `/api/health` les surveille :
+  `C:\SopalTrace\scripts-sauvegarde\installer-sauvegardes.ps1 -Dossier 'D:\Sauvegardes\SopalTrace' -CompteApplication 'IIS AppPool\SopalTrace-Api'`
+  (avec `-ComptePool`, donner ce compte à la place).
+- Journaux de l'API : `C:\SopalTrace\api\logs` ; erreurs de démarrage : Observateur d'événements, journal Application.
+
+**Mise à jour** : décompresser le nouveau paquet, puis depuis son dossier `iis` :
+
+```powershell
+.\mettre-a-jour-iis.ps1 -DossierSauvegardes 'D:\Sauvegardes\SopalTrace'
+```
+
+Sauvegarde complète vérifiée, API hors ligne (page « mise à jour en cours »), migrations de `sql\Migrations`, copie de
+la nouvelle version (l'ancienne est gardée dans `api.precedente` et `web.precedente`), redémarrage. Si la nouvelle
+version ne répond pas, l'ancienne est remise automatiquement. `appsettings.Production.json`, les journaux et le
+`web.config` de la connexion Windows sont gardés.
+
+La CI rejoue tout ce chemin sur un Windows Server neuf (job « Recette IIS ») : prérequis, installation, sauvegardes,
+mise à jour, puis des suites E2E à travers le site IIS.
 
 ## HTTPS (obligatoire en production)
 
@@ -177,7 +239,8 @@ Deux sites : le front, qui relaie `/api`, et l'API. Les deux fichiers `web.confi
    %windir%\system32\inetsrv\appcmd unlock config -section:system.webServer/security/authentication/anonymousAuthentication
    ```
 2. Copier `iis/api.web.config` sous le nom `web.config` dans le dossier de l'API, et `iis/front.web.config` sous le nom
-   `web.config` dans celui du front. À refaire après chaque publication, qui régénère le `web.config` de l'API.
+   `web.config` dans celui du front. `installer-iis.ps1 -ConnexionWindows` le fait, et `mettre-a-jour-iis.ps1` le refait
+   à chaque mise à jour.
 3. Le pool d'applications de l'API tourne sous le compte de service portant le SPN (`useAppPoolCredentials`) ; pas de keytab.
 4. Configuration : `Auth__Windows__Active=true`, `Auth__Windows__Domaines__0=SOPAL`, `Auth__Windows__Domaines__1=SOPAL.BIZ`.
 
@@ -346,6 +409,9 @@ sans port publié) le convertit en PDF, puis le PDF et l'Excel rempli sont conse
   prévisualisé vierge (identité du formulaire, jamais les données d'un document), puis rattaché. Les documents sans
   formulaire reçoivent un modèle par défaut (même page).
 - Si `gotenberg` est arrêté, la consultation d'un PDF répond « service de conversion indisponible » ; rien n'est perdu.
+- Sous IIS, Gotenberg n'est pas dans le paquet : il tourne dans un conteneur Linux (`gotenberg/gotenberg:8.20.1`), sur une
+  autre machine de la DSI par exemple. Son adresse se donne avec `installer-iis.ps1 -GotenbergUrl http://<machine>:3000`
+  (ou `Rapports.GotenbergUrl` dans `appsettings.Production.json`). Sans lui, tout fonctionne sauf la consultation en PDF.
 - Les PDF et les modèles Excel rattachés sont stockés dans la base (aucun dossier) : la sauvegarde de la base les inclut.
   Un nouveau PDF est archivé chaque fois que le contenu du document change ; les précédents restent consultables.
 - Nom d'un modèle : « désignation du formulaire — CODE.version.numéro du modèle » (donné par l'application).
@@ -454,7 +520,8 @@ ouvertes (avec leur référence client) et BL, et prépare la traçabilité de l
 ## Points restant à traiter avant la production
 
 - Certificat HTTPS fourni par la DSI (voir la section HTTPS).
-- Compte SQL applicatif à droits limités (`DB_USER`) au lieu de `sa`.
+- Docker : compte SQL applicatif à droits limités (`DB_USER`) au lieu de `sa` (sous IIS, `installer-iis.ps1` le fait déjà).
+- IIS : service de conversion PDF (Gotenberg) à héberger, voir « Documents générés ».
 - Sauvegardes automatiques : déjà prévues (« Sauvegardes de la base ») ; reste à organiser la copie hors du serveur avec la DSI.
 - Alimentation des tables Sage (articles, OF, besoins, annuaire, BL et leur commande, commandes fournisseurs `PORDER`,
   commandes clients `SORDER` avec leur référence client) depuis Sage X3.

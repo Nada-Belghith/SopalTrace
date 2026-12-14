@@ -28,13 +28,15 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ici = $PSScriptRoot
-$compteTaches = 'NT AUTHORITY\SYSTEM'
+# Nom du compte SYSTEM dans la langue de Windows (« AUTORITE NT\Système » sur un serveur en français).
+$compteTaches = ([Security.Principal.SecurityIdentifier]'S-1-5-18').Translate([Security.Principal.NTAccount]).Value
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw 'Lancer PowerShell en tant qu''administrateur.' }
 if (-not (Get-Command sqlcmd -ErrorAction SilentlyContinue)) { throw 'sqlcmd introuvable : installer les outils en ligne de commande de SQL Server.' }
 
 function Invoke-Sql([string]$Requete) {
+    $ErrorActionPreference = 'Continue'  # sinon Windows PowerShell 5.1 s'arrête si sqlcmd écrit sur stderr ; échec lu au code retour
     $sortie = & sqlcmd -S $Instance -E -C -b -I -h -1 -W -Q "SET NOCOUNT ON; $Requete" 2>&1
     if ($LASTEXITCODE -ne 0) { throw "SQL Server a refusé : $($sortie | Out-String)" }
     return ($sortie | Out-String).Trim()

@@ -158,11 +158,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # ───────────── Recettes d'installation (Docker et IIS) ─────────────
+  # Longues (IIS : un serveur Windows préparé de zéro) : pas à chaque envoi d'une branche. Elles tournent sur main,
+  # sur les versions (tags v*), au lancement manuel (onglet Actions, « Run workflow ») et quand le message du commit
+  # contient [recettes].
+
   # ───────────── Recette Docker : la pile complète démarrée comme sur le serveur ─────────────
   recette-docker:
     name: Recette Docker (images + compose de production)
     runs-on: ubuntu-latest
     needs: [ backend, frontend ]
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[recettes]')))
     defaults:
       run:
         working-directory: ./SopalTraceApp/deploy
@@ -221,6 +229,241 @@ jobs:
           if [ -f .env ]; then docker compose -f docker-compose.prod.yml logs --tail 200
           else echo "Aucun conteneur démarré : voir l'étape en échec plus haut (construction des images ou configuration)."; fi
 
+  # ───────────── Paquet IIS : ce qui s'installe sur le serveur Windows de Sopal ─────────────
+  paquet-iis:
+    name: Paquet IIS
+    runs-on: ubuntu-latest
+    needs: [ backend, frontend ]
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[recettes]')))
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: SopalTraceApp/global.json
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: SopalTraceWeb/package-lock.json
+
+      # api/ (publiée sans .exe : web.config lance « dotnet SopalTrace.Api.dll »), web/, iis/ (installation et mise
+      # à jour), scripts-sauvegarde/, sql/ (01 + 02 + migrations), INSTALLATION.md. Aucune adresse ni secret dedans :
+      # le même paquet sert à tous les serveurs.
+      - name: Construction du paquet
+        run: |
+          version="ci-${GITHUB_SHA::7}"; [[ "$GITHUB_REF" == refs/tags/v* ]] && version="$GITHUB_REF_NAME"
+          dotnet publish SopalTraceApp/SopalTrace.Api/SopalTrace.Api.csproj -c Release -p:UseAppHost=false -o paquet/api --nologo
+          (cd SopalTraceWeb && npm ci --no-fund && npm run build)
+          cp -r SopalTraceWeb/dist paquet/web
+          cp -r SopalTraceApp/deploy/iis paquet/iis
+          rm paquet/iis/publier-local.ps1
+          cp -r SopalTraceApp/deploy/scripts-sauvegarde paquet/scripts-sauvegarde
+          mkdir -p paquet/sql
+          cp SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/1_Creation/01_*.sql SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/2_Contenu/02_*.sql paquet/sql/
+          cp -r SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/1_Creation/Migrations paquet/sql/
+          cp SopalTraceApp/deploy/INSTALLATION.md paquet/
+          (cd paquet && zip -qr "../sopaltrace-iis-$version.zip" .)
+          ls -l sopaltrace-iis-*.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquet-iis
+          path: sopaltrace-iis-*.zip
+          retention-days: 14
+
+  # ───────────── Recette IIS : le paquet installé puis mis à jour sur un Windows Server neuf ─────────────
+  # Même chemin que chez Sopal : prérequis de la DSI (IIS, Hosting Bundle, URL Rewrite, ARR, SQL Server Express),
+  # installer-iis.ps1, sauvegardes, mettre-a-jour-iis.ps1, puis des suites E2E à travers le site IIS (relais /api,
+  # compte du pool aux droits réduits). Windows PowerShell 5.1, celui des serveurs.
+  recette-iis:
+    name: Recette IIS (Windows Server)
+    runs-on: windows-2022
+    needs: paquet-iis
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: powershell
+    env:
+      INSTANCE_SQL: localhost\SQLEXPRESS
+      BASE_RECETTE: SopalTraceDB_E2E
+      CLE_JWT: SecretDeTestLocalUniquementPourE2E_2026_xyz
+      SAUVEGARDES: C:\Sauvegardes\SopalTrace
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquet-iis
+          path: ${{ runner.temp }}\paquet-zip
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Prerequis du serveur (installes une fois par la DSI chez Sopal)
+        run: |
+          try {
+            # Role IIS d'abord : le Hosting Bundle n'ajoute son module a IIS que si IIS est deja la.
+            Install-WindowsFeature Web-Server, Web-Default-Doc, Web-Static-Content, Web-Http-Errors, Web-Http-Logging,
+              Web-Stat-Compression, Web-Filtering, Web-Windows-Auth, Web-Mgmt-Console | Out-Null
+            # Hosting Bundle .NET 10 : derniere version publiee, empreinte verifiee.
+            $versions = Invoke-RestMethod https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json
+            $fichier = $versions.releases[0].'aspnetcore-runtime'.files | Where-Object name -eq 'dotnet-hosting-win.exe'
+            $exe = Join-Path $env:RUNNER_TEMP 'dotnet-hosting-win.exe'
+            Invoke-WebRequest $fichier.url -OutFile $exe -UseBasicParsing
+            if ((Get-FileHash $exe -Algorithm SHA512).Hash -ne $fichier.hash) { throw 'Hosting Bundle : empreinte incorrecte' }
+            $p = Start-Process $exe -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+            if ($p.ExitCode -notin 0, 3010) { throw "Hosting Bundle : code $($p.ExitCode)" }
+            Write-Host "Hosting Bundle $($versions.releases[0].'aspnetcore-runtime'.version) installe"
+            choco install urlrewrite iis-arr -y --no-progress
+            if ($LASTEXITCODE -notin 0, 3010) { throw "URL Rewrite et ARR : code $LASTEXITCODE" }
+            choco install sql-server-express -y --no-progress
+            if ($LASTEXITCODE -notin 0, 3010) { throw "SQL Server Express : code $LASTEXITCODE" }
+            iisreset | Out-Null
+            # sqlcmd installe a l'instant : son dossier n'est pas encore dans le PATH de ce poste de recette.
+            if (-not (Get-Command sqlcmd -ErrorAction SilentlyContinue)) {
+              $sqlcmd = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+              if (-not $sqlcmd) { throw 'sqlcmd introuvable apres SQL Server Express' }
+              Add-Content $env:GITHUB_PATH $sqlcmd.DirectoryName
+            }
+          } catch {
+            Write-Host ("::error title=Prerequis::" + "$_ $($_.ScriptStackTrace)".Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
+            throw
+          }
+
+      - name: Installation (installer-iis.ps1)
+        run: |
+          try {
+            $paquet = Join-Path $env:RUNNER_TEMP 'paquet'
+            Expand-Archive (Get-ChildItem "$env:RUNNER_TEMP\paquet-zip\*.zip").FullName $paquet
+            & "$paquet\iis\installer-iis.ps1" -ServeurSql $env:INSTANCE_SQL -Base $env:BASE_RECETTE -CleJwt $env:CLE_JWT -AdresseSite 'http://localhost'
+          } catch {
+            Write-Host ("::error title=Installation::" + "$_ $($_.ScriptStackTrace)".Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
+            throw
+          }
+
+      - name: Controles apres installation
+        run: |
+          try {
+            Write-Host "sante (via le front) : $((Invoke-WebRequest http://localhost/api/health -UseBasicParsing).Content)"
+            if ((Invoke-WebRequest http://localhost/ -UseBasicParsing).Content -notmatch 'id="app"') { throw 'page du front absente' }
+            $code = 0
+            try {
+              Invoke-WebRequest http://localhost/api/Auth/login -Method Post -ContentType 'application/json' -UseBasicParsing `
+                -Body '{"matricule":"00000","motDePasse":"Faux1234"}' | Out-Null
+            } catch { $code = [int]$_.Exception.Response.StatusCode }
+            if ($code -ne 401) { throw "connexion avec un faux mot de passe : 401 attendu, recu $code" }
+            # Compte du pool : lire, ecrire, executer ; ni administrateur du serveur SQL ni proprietaire de la base.
+            $droits = sqlcmd -S $env:INSTANCE_SQL -E -C -b -h -1 -W -d $env:BASE_RECETTE -Q ("SET NOCOUNT ON; SELECT CONCAT(" +
+              "IS_SRVROLEMEMBER('sysadmin', 'IIS AppPool\SopalTrace-Api'), IS_ROLEMEMBER('db_owner', 'IIS AppPool\SopalTrace-Api'), " +
+              "IS_ROLEMEMBER('db_datawriter', 'IIS AppPool\SopalTrace-Api'))")
+            if ("$droits".Trim() -ne '001') { throw "droits SQL du pool inattendus (sysadmin, db_owner, db_datawriter) : $droits" }
+            # Secrets : appsettings.Production.json illisible par les utilisateurs du serveur.
+            $acces = (Get-Acl C:\SopalTrace\api\appsettings.Production.json).Access | ForEach-Object { $_.IdentityReference.Value }
+            Write-Host "appsettings.Production.json : $($acces -join ', ')"
+            if ($acces | Where-Object { $_ -match 'Users|Utilisateurs|Everyone|Tout le monde' }) { throw 'appsettings.Production.json lisible par tous' }
+          } catch {
+            Write-Host ("::error title=Controles::" + "$_ $($_.ScriptStackTrace)".Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
+            throw
+          }
+
+      - name: Sauvegardes automatiques (installer-sauvegardes.ps1)
+        run: |
+          try {
+            & C:\SopalTrace\scripts-sauvegarde\installer-sauvegardes.ps1 -Instance $env:INSTANCE_SQL -Base $env:BASE_RECETTE `
+              -Dossier $env:SAUVEGARDES -CompteApplication 'IIS AppPool\SopalTrace-Api'
+            $journal = Get-ScheduledTask -TaskPath '\SopalTrace\' | Where-Object TaskName -like '*journal*'
+            Start-ScheduledTask -InputObject $journal
+            do { Start-Sleep -Seconds 3 } while ((Get-ScheduledTask -TaskPath '\SopalTrace\' -TaskName $journal.TaskName).State -eq 'Running')
+            Get-Content "$env:SAUVEGARDES\journal-sauvegardes.txt" -Encoding UTF8
+            if ((Get-ScheduledTaskInfo -InputObject $journal).LastTaskResult -ne 0) { throw 'sauvegarde du journal en echec' }
+            # L'API lit l'historique des sauvegardes avec son propre compte : /api/health doit les voir a jour.
+            $sante = (Invoke-WebRequest http://localhost:5000/api/health -UseBasicParsing).Content
+            Write-Host "sante : $sante"
+            if ($sante -ne 'Healthy') { throw "sante attendue Healthy apres les sauvegardes, recu $sante" }
+          } catch {
+            Write-Host ("::error title=Sauvegardes::" + "$_ $($_.ScriptStackTrace)".Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
+            throw
+          }
+
+      - name: Mise a jour (mettre-a-jour-iis.ps1)
+        run: |
+          try {
+            & "$env:RUNNER_TEMP\paquet\iis\mettre-a-jour-iis.ps1" -ServeurSql $env:INSTANCE_SQL -Base $env:BASE_RECETTE -DossierSauvegardes $env:SAUVEGARDES
+            foreach ($d in 'C:\SopalTrace\api.precedente\SopalTrace.Api.dll', 'C:\SopalTrace\web.precedente\index.html') {
+              if (-not (Test-Path $d)) { throw "version precedente non gardee : $d" }
+            }
+            Write-Host "sante apres mise a jour : $((Invoke-WebRequest http://localhost/api/health -UseBasicParsing).Content)"
+          } catch {
+            Write-Host ("::error title=Mise a jour::" + "$_ $($_.ScriptStackTrace)".Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
+            throw
+          }
+
+      # Les suites recréent la base à chaque groupe : le pool est redémarré et son accès SQL redonné à chaque fois.
+      # Suites sans conversion PDF (Gotenberg ne tourne pas sous Windows) : procédures stockées, verrous applicatifs,
+      # droits par profil, imports Excel.
+      - name: Suites E2E a travers IIS
+        env:
+          E2E_API_URL: http://localhost:80/api
+          E2E_DB: ${{ env.BASE_RECETTE }}
+          E2E_SQLCMD: sqlcmd -E -C -I -S localhost\SQLEXPRESS
+          E2E_API_EXTERNE: C:\Windows\System32\inetsrv\appcmd.exe recycle apppool /apppool.name:SopalTrace-Api
+          E2E_JOURNAL_API: C:\SopalTrace\api\logs
+          PYTHONIOENCODING: utf-8
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Get-ScheduledTask -TaskPath '\SopalTrace\' | Disable-ScheduledTask | Out-Null
+          # Reglages de recette : modeles Excel de test importes au demarrage, limite de connexions des tests.
+          Copy-Item SopalTraceApp\tests\fixtures\modeles C:\SopalTrace\modeles-e2e -Recurse -Force
+          $f = 'C:\SopalTrace\api\appsettings.Production.json'
+          $c = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json
+          $c.Auth | Add-Member RequetesParMinute 40 -Force
+          $c.Rapports | Add-Member ImporterModelesLivres $true -Force
+          $c.Rapports | Add-Member DossierModelesLivres 'C:\SopalTrace\modeles-e2e' -Force
+          [IO.File]::WriteAllText($f, ($c | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
+          $u = 'IIS AppPool\SopalTrace-Api'
+          $acces = Join-Path $env:RUNNER_TEMP 'acces-pool.sql'
+          Set-Content $acces "CREATE USER [$u] FOR LOGIN [$u]; ALTER ROLE db_datareader ADD MEMBER [$u]; ALTER ROLE db_datawriter ADD MEMBER [$u]; GRANT EXECUTE TO [$u];" -Encoding ASCII
+          $env:E2E_SCRIPT_APRES_BASE = $acces
+          pip install --quiet openpyxl
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $echec = $false
+          foreach ($groupe in @('e2e41 e2e44 e2e45 e2e55', 'e2e61', 'e2e63', 'e2e66')) {
+            $lignes = & python SopalTraceApp\tests\e2e\run_e2e.py ($groupe -split ' ') 2>&1 | ForEach-Object { "$_" }
+            $code = $LASTEXITCODE
+            $lignes | ForEach-Object { Write-Host $_ }
+            if ($code -ne 0) {
+              $echec = $true
+              $texte = (($lignes | Select-Object -Last 40) -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+              Write-Host "::error title=E2E $groupe::$texte"
+            }
+          }
+          if ($echec) { exit 1 }
+
+      - name: Journaux en cas d'echec
+        if: failure()
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Write-Annotation([string]$Titre, $Lignes) {
+            $texte = ($Lignes | Out-String).Trim()
+            if (-not $texte) { return }
+            Write-Host "----- $Titre -----"; Write-Host $texte
+            if ($texte.Length -gt 6000) { $texte = $texte.Substring($texte.Length - 6000) }
+            Write-Host ("::error title=$Titre::" + $texte.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
+          }
+          Write-Annotation 'Observateur Application' (Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2, 3; StartTime = (Get-Date).AddHours(-2) } -MaxEvents 12 -ErrorAction SilentlyContinue |
+            ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.ProviderName) : $($_.Message)" })
+          $log = Get-ChildItem C:\SopalTrace\api\logs\*.txt -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+          if ($log) { Write-Annotation 'Journal API' (Get-Content $log.FullName -Tail 40 -Encoding UTF8) }
+          if (Test-Path "$env:SAUVEGARDES\journal-sauvegardes.txt") { Write-Annotation 'Journal sauvegardes' (Get-Content "$env:SAUVEGARDES\journal-sauvegardes.txt" -Tail 15 -Encoding UTF8) }
+          & C:\Windows\System32\inetsrv\appcmd.exe list apppool
+          & C:\Windows\System32\inetsrv\appcmd.exe list site
+
   # ───────────── Publication des images (main et versions) ─────────────
   publication:
     name: Publication des images (GHCR)
@@ -258,7 +501,7 @@ jobs:
   livraison:
     name: Livraison (release)
     runs-on: ubuntu-latest
-    needs: publication
+    needs: [ publication, recette-iis ]
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -274,7 +517,13 @@ jobs:
           cp -r SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/1_Creation/Migrations livraison/sql/
           sed -i "s/^SOPALTRACE_VERSION=.*/SOPALTRACE_VERSION=${GITHUB_REF_NAME}/" livraison/.env.prod.example
           (cd livraison && zip -r "../sopaltrace-${GITHUB_REF_NAME}.zip" .)
+      # Paquet IIS déjà construit et éprouvé par la recette IIS : le même fichier est livré.
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquet-iis
       - uses: softprops/action-gh-release@v2
         with:
-          files: sopaltrace-${{ github.ref_name }}.zip
+          files: |
+            sopaltrace-${{ github.ref_name }}.zip
+            sopaltrace-iis-${{ github.ref_name }}.zip
           generate_release_notes: true
