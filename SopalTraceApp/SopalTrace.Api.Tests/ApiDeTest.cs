@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -58,6 +59,8 @@ public sealed class ApiDeTest : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<SopalTraceDbContext>>();
             services.AddDbContext<SopalTraceDbContext>((sp, o) => RowVersionEnMemoire.Activer((DbContextOptionsBuilder<SopalTraceDbContext>)o)
                 .UseInMemoryDatabase(_base).AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()).AddAudit(sp));
+            // Pas de vrai SQL Server : l'écran Performance ne lance aucun contrôle de santé.
+            services.Configure<HealthCheckServiceOptions>(o => o.Registrations.Clear());
             services.Configure<MemoryCacheOptions>(o => o.Clock = Horloge);
             services.AddControllers().AddApplicationPart(typeof(RoutesDeTestController).Assembly);
             if (WindowsActif)

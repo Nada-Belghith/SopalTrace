@@ -11,7 +11,7 @@ internal sealed partial class DroitsDesScripts
     /// <summary>Première migration (anciens codes), puis celle qui détaille les droits par action, puis les ajouts.</summary>
     public static DroitsDesScripts ParRole { get; } = new("parRole.sql");
     public static DroitsDesScripts ParAction { get; } = new("parAction.sql");
-    public static DroitsDesScripts[] Ajouts { get; } = { new("gestionRoles.sql"), new("journaux.sql") };
+    public static DroitsDesScripts[] Ajouts { get; } = { new("gestionRoles.sql"), new("journaux.sql"), new("performance.sql") };
 
     public List<(string Code, string Libelle)> Modules { get; }
     public List<(string Module, string Code, string Libelle)> Droits { get; }

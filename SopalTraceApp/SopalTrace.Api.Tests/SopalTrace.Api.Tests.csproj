@@ -28,6 +28,7 @@
     <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-13_DroitsParAction.sql" Link="Droits\parAction.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-14_GestionDesRoles.sql" Link="Droits\gestionRoles.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-16_Journaux.sql" Link="Droits\journaux.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SopalTrace.Infrastructure\ScriptsSQL\1_Creation\Migrations\2026-12-17_Performance.sql" Link="Droits\performance.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Autorisation\acces-par-route.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

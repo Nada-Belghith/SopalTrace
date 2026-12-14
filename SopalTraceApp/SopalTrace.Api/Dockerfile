@@ -13,6 +13,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Sopal.Audit/Sopal.Audit.csproj", "Sopal.Audit/"]
+COPY ["Sopal.Performance/Sopal.Performance.csproj", "Sopal.Performance/"]
 COPY ["SopalTrace.Api/SopalTrace.Api.csproj", "SopalTrace.Api/"]
 COPY ["SopalTrace.Application/SopalTrace.Application.csproj", "SopalTrace.Application/"]
 COPY ["SopalTrace.Domain/SopalTrace.Domain.csproj", "SopalTrace.Domain/"]

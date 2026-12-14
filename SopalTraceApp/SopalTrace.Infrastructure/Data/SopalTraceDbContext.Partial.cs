@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Sopal.Audit;
+using Sopal.Performance;
 using SopalTrace.Domain.Entities;
 
 namespace SopalTrace.Infrastructure.Data;
@@ -14,6 +15,7 @@ public partial class SopalTraceDbContext
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
         modelBuilder.AddAudit();
+        modelBuilder.AddPerformance();
 
         // Deux administrateurs qui traitent la même demande en même temps : le second enregistrement
         // échoue (UPDATE … WHERE AccountStatus = valeur lue) au lieu d'écraser la décision du premier.

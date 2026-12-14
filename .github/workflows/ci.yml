@@ -44,7 +44,7 @@ jobs:
       - name: Paquets NuGet vulnérables
         run: |
           rapport=""
-          for p in Sopal.Audit SopalTrace.Api SopalTrace.Application SopalTrace.Infrastructure SopalTrace.Domain; do
+          for p in Sopal.Audit Sopal.Performance SopalTrace.Api SopalTrace.Application SopalTrace.Infrastructure SopalTrace.Domain; do
             rapport+=$(dotnet list "$p/$p.csproj" package --vulnerable --include-transitive)
           done
           echo "$rapport"

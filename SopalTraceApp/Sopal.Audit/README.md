@@ -67,4 +67,4 @@ Réglages : `SopalTrace.Infrastructure/Audit/ConfigurationAudit.cs`. Fonction ut
 
 - **Conservation** : rien n'est archivé ni purgé, la durée est à décider. Le trigger interdit la suppression : l'archivage
   demandera une procédure dédiée.
-- **Performance** : temps de réponse et seuils.
+- **Performance** : fait à part, dans le module [Sopal.Performance](../Sopal.Performance/README.md).

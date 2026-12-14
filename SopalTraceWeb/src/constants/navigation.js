@@ -23,6 +23,7 @@ const MENU = Object.freeze([
   { groupe: 'administration', libelle: 'Profils et droits', icone: 'pi pi-lock', to: '/dev/roles-droits', droits: [DROITS.rolesDroits.consulter] },
   { groupe: 'administration', libelle: 'Journal des modifications', icone: 'pi pi-history', to: '/dev/journal-modifications', droits: [DROITS.journaux.consulter] },
   { groupe: 'administration', libelle: 'Journal des connexions', icone: 'pi pi-sign-in', to: '/dev/journal-connexions', droits: [DROITS.journaux.consulter] },
+  { groupe: 'administration', libelle: 'Performance', icone: 'pi pi-gauge', to: '/dev/performance', droits: [DROITS.performance.consulter] },
   { groupe: 'documents', libelle: 'Modèles Excel', icone: 'pi pi-file-excel', to: '/qualite/modeles-documents', droits: [DROITS.modelesExcel.consulter] },
   { groupe: 'documents', libelle: 'Tableau de bord', libelleGroupe: 'Tableau de bord des documents', icone: 'pi pi-chart-line', to: '/superviseur/dashboard', droits: [DROITS.tableauBord.documents] },
   {

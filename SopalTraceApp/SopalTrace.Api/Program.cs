@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using Sopal.Audit;
+using Sopal.Performance;
 using SopalTrace.Infrastructure.Audit;
 using SopalTrace.Api.Authentification;
 using SopalTrace.Api.Autorisation;
@@ -94,6 +95,8 @@ builder.Services.AddAudit<SopalTraceDbContext, AnnuaireAudit>(o =>
     o.Operation = SopalTrace.Api.Autorisation.FonctionsAudit.Lire;
 });
 builder.Services.AddScoped<ExportJournaux>();
+// Indicateurs de performance (trafic, erreurs, temps de réponse, saturation) : module Sopal.Performance.
+builder.Services.AddPerformance<SopalTraceDbContext>(o => o.Utilisateur = http => http.User.FindFirst("matricule")?.Value);
 
 builder.Services.AddDbContext<SopalTraceDbContext>((sp, options) =>
 {
@@ -331,6 +334,8 @@ var app = builder.Build();
 
 // 3. Middleware
 app.UseForwardedHeaders();
+// Avant ExceptionMiddleware : les erreurs qu'il transforme en réponse 500 sont comptées.
+app.UsePerformance();
 app.UseMiddleware<ExceptionMiddleware>();
 
 app.Use(async (context, next) =>

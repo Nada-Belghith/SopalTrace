@@ -141,6 +141,12 @@ public static class Droits
         public const string Consulter = "JOURNAUX.CONSULTER";
     }
 
+    /// <summary>Indicateurs de performance de l'application (module Sopal.Performance). Lecture seule.</summary>
+    public static class Performance
+    {
+        public const string Consulter = "PERFORMANCE.CONSULTER";
+    }
+
     /// <summary>Dans l'ordre d'affichage à l'écran « Profils et droits ».</summary>
     public static readonly IReadOnlyList<string> Tous = new[]
     {
@@ -162,7 +168,8 @@ public static class Droits
         Magasin.Preparation, Magasin.Expedition,
         Tracabilite.DossierOf, Tracabilite.DocumentsRemplis, Tracabilite.Imprimer,
         DocumentsExternes.Deposer, DocumentsExternes.Tous, DocumentsExternes.Relancer,
-        Journaux.Consulter
+        Journaux.Consulter,
+        Performance.Consulter
     };
 
     /// <summary>

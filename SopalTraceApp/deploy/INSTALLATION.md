@@ -302,7 +302,7 @@ Faire une sauvegarde de la base avant chaque mise à jour (voir « Sauvegardes d
 `scripts-sauvegarde\sauvegarde.ps1 -Type Complete -Dossier <dossier>`.
 
 Une base neuve se crée avec `01` et `02`, qui contiennent tout le schéma : aucune migration.
-Base existante : `2026-12-12_DroitsParRole.sql`, `2026-12-13_DroitsParAction.sql`, `2026-12-14_GestionDesRoles.sql`, `2026-12-15_LibellesProfil.sql` puis `2026-12-16_Journaux.sql` se passent, application arrêtée,
+Base existante : `2026-12-12_DroitsParRole.sql`, `2026-12-13_DroitsParAction.sql`, `2026-12-14_GestionDesRoles.sql`, `2026-12-15_LibellesProfil.sql`, `2026-12-16_Journaux.sql` puis `2026-12-17_Performance.sql` se passent, application arrêtée,
 **avant** de démarrer la version qui gère les droits par rôle ([docs/DROITS.md](../../docs/DROITS.md)) ; sans elles, l'API
 refuse les requêtes. Elles gardent les choix déjà faits par l'administrateur.
 Si une version ultérieure change le schéma, elle livrera ses scripts dans `sql/Migrations/` (dépôt : `ScriptsSQL/1_Creation/Migrations/`) : les appliquer à la

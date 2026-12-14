@@ -28,6 +28,11 @@
           "libelle": "Journal des connexions",
           "icone": "pi pi-sign-in",
           "to": "/dev/journal-connexions"
+        },
+        {
+          "libelle": "Performance",
+          "icone": "pi pi-gauge",
+          "to": "/dev/performance"
         }
       ]
     },

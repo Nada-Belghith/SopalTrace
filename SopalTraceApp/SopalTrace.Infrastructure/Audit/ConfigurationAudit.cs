@@ -1,4 +1,5 @@
 using Sopal.Audit;
+using Sopal.Performance;
 using SopalTrace.Domain.Entities;
 
 namespace SopalTrace.Infrastructure.Audit;
@@ -16,7 +17,9 @@ public static class ConfigurationAudit
             // Tracés autrement, en une ligne lisible : RolesEtDroitsRepository, JournalConnexions, RefFormulaire.
             .Ignorer<AppRole>().Ignorer<RoleDroit>().Ignorer<PreassignedRole>().Ignorer<FormCodeChange>()
             // Planifiées automatiquement : seules leurs réponses et suppressions sont un acte.
-            .IgnorerCreations<ExecPrelevementIntermediaire>();
+            .IgnorerCreations<ExecPrelevementIntermediaire>()
+            // Mesures de performance écrites chaque minute par l'application (module Sopal.Performance).
+            .Ignorer<PerfRequete>().Ignorer<PerfSysteme>();
 
         o.Masquer("MotDePasseHash", "ActivationTokenHash", "CodeRecuperationHash", "TokenHash", "SecurityStamp", "ContentSha256");
         o.Techniques("CreePar", "CreeLe", "ModifiePar", "ModifieLe",

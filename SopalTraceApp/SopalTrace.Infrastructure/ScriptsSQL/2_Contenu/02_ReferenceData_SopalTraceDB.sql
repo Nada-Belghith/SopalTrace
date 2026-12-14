@@ -50,7 +50,8 @@ INSERT INTO dbo.Module (Code, Libelle) VALUES
 ('MAGASIN', N'Magasin'),
 ('TRACABILITE', N'Traçabilité qualité'),
 ('DOCUMENTS_EXTERNES', N'Documents externes'),
-('JOURNAUX', N'Journaux');
+('JOURNAUX', N'Journaux'),
+('PERFORMANCE', N'Performance');
 
 INSERT INTO dbo.Droit (ModuleId, Code, Libelle)
 SELECT m.Id, d.Code, d.Libelle
@@ -106,7 +107,8 @@ FROM (VALUES
     (49, 'DOCUMENTS_EXTERNES', 'DOCUMENTS_EXTERNES.DEPOSER', N'Déposer et consulter les documents de son service'),
     (50, 'DOCUMENTS_EXTERNES', 'DOCUMENTS_EXTERNES.TOUS', N'Étendre à tous les services'),
     (51, 'DOCUMENTS_EXTERNES', 'DOCUMENTS_EXTERNES.RELANCER', N'Relancer un service pour un document manquant'),
-    (52, 'JOURNAUX', 'JOURNAUX.CONSULTER', N'Consulter et exporter les modifications et les connexions')
+    (52, 'JOURNAUX', 'JOURNAUX.CONSULTER', N'Consulter et exporter les modifications et les connexions'),
+    (53, 'PERFORMANCE', 'PERFORMANCE.CONSULTER', N'Consulter les indicateurs de performance de l''application')
 ) AS d (Ordre, Module, Code, Libelle)
 JOIN dbo.Module m ON m.Code = d.Module
 ORDER BY d.Ordre;

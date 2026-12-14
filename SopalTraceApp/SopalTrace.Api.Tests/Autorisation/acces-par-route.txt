@@ -40,6 +40,7 @@ GET api/journaux/modifications : ADMIN
 GET api/journaux/modifications/export : ADMIN
 GET api/journaux/modifications/{id:long} : ADMIN
 GET api/journaux/objets : ADMIN
+GET api/performance : ADMIN
 GET api/admin/users : ADMIN
 GET api/auth/windows : (sans connexion)
 GET api/consultation/echantillonnage/{statutId:guid} : ADMIN, RESPONSABLE_QUALITE, OPERATEUR, SUPERVISEUR_QUALITE

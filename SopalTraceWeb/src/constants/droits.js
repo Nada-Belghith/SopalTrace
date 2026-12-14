@@ -24,5 +24,6 @@ export const DROITS = Object.freeze({
   magasin: actions('MAGASIN', 'preparation', 'expedition'),
   tracabilite: { dossierOf: 'TRACABILITE.OF', documentsRemplis: 'TRACABILITE.DOCUMENTS_REMPLIS', imprimer: 'TRACABILITE.IMPRIMER' },
   documentsExternes: actions('DOCUMENTS_EXTERNES', 'deposer', 'tous', 'relancer'),
-  journaux: actions('JOURNAUX', 'consulter')
+  journaux: actions('JOURNAUX', 'consulter'),
+  performance: actions('PERFORMANCE', 'consulter')
 });

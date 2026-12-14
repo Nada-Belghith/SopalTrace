@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sopal.Audit\Sopal.Audit.csproj" />
+    <ProjectReference Include="..\Sopal.Performance\Sopal.Performance.csproj" />
     <ProjectReference Include="..\SopalTrace.Application\SopalTrace.Application.csproj" />
   </ItemGroup>
 

@@ -11,7 +11,7 @@ Un **droit** est une fonction de l'application, un **module** les regroupe à l'
 coche leurs droits dans **Profils et droits**. Il ne crée pas de droit : chacun correspond à du code.
 
 À l'installation, l'administrateur a tous les droits ; les autres rôles ont ceux de leur travail. Sur une base déjà installée,
-« Journaux » est donné au rôle `SUPERADMIN` s'il existe, sinon à `ADMIN`.
+« Journaux » et « Performance » sont donnés au rôle `SUPERADMIN` s'il existe, sinon à `ADMIN`.
 
 ## Découpage
 
@@ -32,6 +32,7 @@ Chaque action a son propre droit : **Consulter, Créer, Modifier, Archiver, Supp
 | Formulaires | ✓ | ✓ | ✓ | | | Demander un modèle |
 | Modèles Excel | ✓ | | | | | Publier |
 | Journaux | ✓ | | | | | |
+| Performance | ✓ | | | | | |
 
 ↑ : consultation commune, « Documents génériques ». Le tableau de bord, l'exécution des OF, le magasin, la traçabilité et
 les documents externes ont des droits par fonction : ce sont des étapes de travail, pas des fiches à créer ou à modifier.

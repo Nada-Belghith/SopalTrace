@@ -93,6 +93,12 @@ const router = createRouter({
           component: () => import('@/views/Admin/JournalConnexions.vue'),
           meta: { droits: [DROITS.journaux.consulter], ecran: 'x3' }
         },
+        {
+          path: 'performance',
+          name: 'admin-performance',
+          component: () => import('@/views/Admin/PerformanceApplication.vue'),
+          meta: { droits: [DROITS.performance.consulter], ecran: 'x3' }
+        },
         // 2. LE HUB (Le choix du type de plan - Image 1)
         {
           path: 'hub',

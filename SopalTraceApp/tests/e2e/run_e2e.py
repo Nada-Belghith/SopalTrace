@@ -36,6 +36,10 @@ SCRIPTS_SQL = RACINE / 'SopalTrace.Infrastructure' / 'ScriptsSQL'
 SCRIPTS = ['1_Creation/01_Create_SopalTraceDB.sql', '2_Contenu/02_ReferenceData_SopalTraceDB.sql',
            '3_Exemples/03_SageMirrorData_SopalTraceDB.sql', '3_Exemples/04_DemoData_SopalTraceDB.sql']
 CONFIGURATION = os.environ.get('E2E_CONFIGURATION', 'Debug')
+# Erreurs qui cassent l'application : exception non gérée (réponse 500), tâche de fond en échec, arrêt fatal.
+# Les erreurs attendues des tests (e-mail sans serveur SMTP, conflits provoqués exprès) ne comptent pas.
+# Formats reconnus : fichier Serilog « [ERR] … » et console « [13:35:11 ERR] … ».
+ERREUR_GRAVE = re.compile(r'(?:\[|\s)(?:FTL\]|ERR\] (?:Erreur non gérée|Planification|Import des modèles))')
 PORT = re.search(r':(\d+)/', BASE).group(1)
 
 # Chaque groupe part d'une base neuve : les suites d'un même groupe partagent les OF de démonstration.
@@ -159,10 +163,7 @@ def executer_sur_api_externe(groupe, commande):
         for p in Path(dossier).glob('*.txt'):
             with open(p, encoding='utf-8', errors='replace') as f:
                 f.seek(tailles.get(p, 0))
-                # Comme le mode habituel : seules les erreurs qui cassent l'application comptent (exception non gérée,
-                # donc réponse 500 ; tâche de fond en échec ; arrêt fatal). Les erreurs attendues des tests (e-mail sans
-                # serveur SMTP, conflits provoqués exprès) restent dans le journal sans compter.
-                lignes = [l for l in f if re.search(r'\[FTL\]|\[ERR\] (Erreur non gérée|Planification|Import des modèles)', l)]
+                lignes = [l for l in f if ERREUR_GRAVE.search(l)]
             erreurs += len(lignes)
             for l in lignes[:5]:
                 print('   ' + l.strip()[:300])
@@ -186,7 +187,10 @@ def executer(groupe):
             except subprocess.TimeoutExpired:
                 api.kill()
         journal.seek(0)
-        erreurs = len(re.findall(r'\[ERR\]| 500 ', journal.read()))
+        lignes = [l for l in journal if ERREUR_GRAVE.search(l)]
+        erreurs = len(lignes)
+    for l in lignes[:5]:
+        print('   ' + l.strip()[:300])
     print(f'   erreurs serveur : {erreurs}')
     # Journal de l'API gardé seulement en cas d'échec (à lire), sinon supprimé : il ne s'accumule pas dans le dossier temporaire.
     if echecs + erreurs:
