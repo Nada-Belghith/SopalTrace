@@ -105,9 +105,13 @@ if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) {
 if (-not (Test-Path $appcmd)) { throw 'IIS n''est pas installé (rôle « Serveur Web (IIS) »).' }
 
 $manque = @()
-if (-not (Test-Path (Join-Path $inetsrv 'aspnetcorev2.dll'))) { $manque += 'Hosting Bundle .NET 10 (module ASP.NET Core pour IIS) : https://dotnet.microsoft.com/download/dotnet/10.0' }
+# Module ASP.NET Core : lu dans la configuration d'IIS (le Hosting Bundle le pose sous Program Files\IIS).
+$modules = Invoke-Programme $appcmd list config '-section:system.webServer/globalModules'
+if (-not ($modules -match 'AspNetCoreModuleV2')) { $manque += 'Hosting Bundle .NET 10 (module ASP.NET Core pour IIS), à installer après IIS : https://dotnet.microsoft.com/download/dotnet/10.0' }
 else {
-    $runtimes = Invoke-Programme dotnet --list-runtimes
+    # Runtime cherché dans le dotnet qu'utilise IIS (Program Files), pas dans celui du PATH.
+    $dotnet = Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'
+    $runtimes = if (Test-Path $dotnet) { Invoke-Programme $dotnet --list-runtimes } else { @() }
     if (-not ($runtimes -match '^Microsoft\.AspNetCore\.App 10\.')) { $manque += 'Runtime ASP.NET Core 10 (Hosting Bundle .NET 10) : https://dotnet.microsoft.com/download/dotnet/10.0' }
 }
 if (-not (Test-Path (Join-Path $inetsrv 'rewrite.dll'))) { $manque += 'URL Rewrite : https://www.iis.net/downloads/microsoft/url-rewrite' }
