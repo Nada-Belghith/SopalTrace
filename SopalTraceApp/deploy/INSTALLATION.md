@@ -348,8 +348,9 @@ cd <dossier de livraison>\scripts-sauvegarde
 .\installer-sauvegardes.ps1 -Dossier 'D:\Sauvegardes\SopalTrace' -CopieVers '\\serveur-fichiers\Sauvegardes\SopalTrace'
 ```
 
-- Les tâches tournent sous `SYSTEM`. Le script ne lui donne que les droits utiles : sauvegarder la base, créer la copie de
-  test, lire l'historique des sauvegardes.
+- Les tâches tournent sous `SYSTEM`. Le script ne lui donne que les droits utiles : propriétaire de la base SopalTrace
+  seulement (la sauvegarder ; dans la copie de test, qui reprend ses utilisateurs, la contrôler puis la supprimer), créer
+  la copie de test, lire l'historique des sauvegardes. Aucun droit sur les autres bases de l'instance.
 - `-CopieVers` : sur un partage réseau, donner l'écriture au compte ordinateur du serveur (`DOMAINE\NOMSERVEUR$`).
 - `-CompteApplication <compte SQL de l'API>` : à ajouter si l'API n'utilise pas un compte administrateur ; sinon
   `/api/health` ne peut pas lire l'historique.

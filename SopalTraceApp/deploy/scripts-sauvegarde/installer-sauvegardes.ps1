@@ -6,8 +6,8 @@
 #
 # Ce que fait le script (rejouable : relancé, il remet les mêmes réglages) :
 #   1. crée le dossier des sauvegardes et y donne l'écriture au compte du service SQL Server ;
-#   2. donne au compte des tâches (SYSTEM) les seuls droits SQL utiles : sauvegarder la base, créer la copie de test,
-#      lire l'historique des sauvegardes ;
+#   2. donne au compte des tâches (SYSTEM) les seuls droits SQL utiles : propriétaire de la base SopalTrace (sauvegarde,
+#      et, dans la copie de test qui en hérite, contrôle puis suppression), créer la copie, lire l'historique des sauvegardes ;
 #   3. passe la base en mode de récupération FULL : sans cela, on ne peut revenir qu'à la dernière sauvegarde complète ;
 #   4. crée trois tâches : sauvegarde complète chaque nuit, journal toutes les 15 minutes, test de restauration chaque dimanche ;
 #   5. lance une sauvegarde complète puis un test de restauration tout de suite, avec le compte des tâches :
@@ -59,7 +59,9 @@ IF SUSER_ID(N'$compteTaches') IS NULL CREATE LOGIN [$compteTaches] FROM WINDOWS;
 GRANT CREATE ANY DATABASE TO [$compteTaches];
 USE [$b];
 IF USER_ID(N'$compteTaches') IS NULL CREATE USER [$compteTaches] FOR LOGIN [$compteTaches];
-ALTER ROLE db_backupoperator ADD MEMBER [$compteTaches];
+-- Propriétaire de cette base seulement : la copie de test reprend ses utilisateurs, le compte des tâches peut donc y lire
+-- les tables (contrôle), lancer DBCC CHECKDB et la supprimer. Aucun droit sur les autres bases.
+ALTER ROLE db_owner ADD MEMBER [$compteTaches];
 USE msdb;
 IF USER_ID(N'$compteTaches') IS NULL CREATE USER [$compteTaches] FOR LOGIN [$compteTaches];
 GRANT SELECT ON dbo.backupset TO [$compteTaches];
