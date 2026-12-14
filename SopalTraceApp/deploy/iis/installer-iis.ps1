@@ -51,7 +51,8 @@ function Write-Etape([string]$Texte) { Write-Host "== $Texte" -ForegroundColor C
 # programme se lit à son code retour ($LASTEXITCODE), sa sortie d'erreur est gardée comme texte pour les messages.
 function Invoke-Programme {
     $ErrorActionPreference = 'Continue'
-    $programme, $arguments = $args
+    # Tableau même avec un seul argument : une chaîne seule serait mal transmise par @arguments.
+    $programme = $args[0]; $arguments = @($args | Select-Object -Skip 1)
     & $programme @arguments 2>&1 | ForEach-Object { "$_" }
 }
 

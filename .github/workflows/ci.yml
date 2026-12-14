@@ -159,9 +159,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # ───────────── Recettes d'installation (Docker et IIS) ─────────────
-  # Longues (IIS : un serveur Windows préparé de zéro) : pas à chaque envoi d'une branche. Elles tournent sur main,
-  # sur les versions (tags v*), au lancement manuel (onglet Actions, « Run workflow ») et quand le message du commit
-  # contient [recettes].
+  # IIS (l'hébergement de production chez Sopal) : à chaque envoi, en parallèle des autres jobs.
+  # Docker : sur main, sur les versions (tags v*), au lancement manuel (onglet Actions, « Run workflow ») et quand le
+  # message du commit contient [recettes].
 
   # ───────────── Recette Docker : la pile complète démarrée comme sur le serveur ─────────────
   recette-docker:
@@ -233,10 +233,7 @@ jobs:
   paquet-iis:
     name: Paquet IIS
     runs-on: ubuntu-latest
-    needs: [ backend, frontend ]
-    if: >-
-      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main'
-      || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[recettes]')))
+    # Sans attendre les tests : la recette IIS démarre plus tôt ; la livraison attend, elle, tous les jobs.
     steps:
       - uses: actions/checkout@v4
 
@@ -308,6 +305,10 @@ jobs:
       - name: Prerequis du serveur (installes une fois par la DSI chez Sopal)
         run: |
           try {
+            # SQL Server Express (le plus long) installe en parallele d'IIS et du Hosting Bundle.
+            $journalSql = Join-Path $env:RUNNER_TEMP 'choco-sql.txt'
+            $sql = Start-Process choco -ArgumentList 'install', 'sql-server-express', '-y', '--no-progress' -PassThru -NoNewWindow -RedirectStandardOutput $journalSql
+            $null = $sql.Handle   # sans cela, ExitCode reste vide une fois le processus termine
             # Role IIS d'abord : le Hosting Bundle n'ajoute son module a IIS que si IIS est deja la.
             Install-WindowsFeature Web-Server, Web-Default-Doc, Web-Static-Content, Web-Http-Errors, Web-Http-Logging,
               Web-Stat-Compression, Web-Filtering, Web-Windows-Auth, Web-Mgmt-Console | Out-Null
@@ -317,13 +318,21 @@ jobs:
             $exe = Join-Path $env:RUNNER_TEMP 'dotnet-hosting-win.exe'
             Invoke-WebRequest $fichier.url -OutFile $exe -UseBasicParsing
             if ((Get-FileHash $exe -Algorithm SHA512).Hash -ne $fichier.hash) { throw 'Hosting Bundle : empreinte incorrecte' }
-            $p = Start-Process $exe -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+            # Une seule installation MSI a la fois sous Windows : code 1618 tant que SQL Server installe les siennes.
+            for ($essai = 1; $essai -le 40; $essai++) {
+              $p = Start-Process $exe -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+              if ($p.ExitCode -ne 1618) { break }
+              Write-Host "Hosting Bundle : autre installation en cours, nouvel essai ($essai)"
+              Start-Sleep -Seconds 15
+            }
             if ($p.ExitCode -notin 0, 3010) { throw "Hosting Bundle : code $($p.ExitCode)" }
             Write-Host "Hosting Bundle $($versions.releases[0].'aspnetcore-runtime'.version) installe"
+            # Chocolatey n'installe qu'un paquet a la fois : URL Rewrite et ARR apres SQL Server Express.
+            $sql.WaitForExit()
+            Get-Content $journalSql -Tail 5
+            if ($sql.ExitCode -notin 0, 3010) { Get-Content $journalSql -Tail 40; throw "SQL Server Express : code $($sql.ExitCode)" }
             choco install urlrewrite iis-arr -y --no-progress
             if ($LASTEXITCODE -notin 0, 3010) { throw "URL Rewrite et ARR : code $LASTEXITCODE" }
-            choco install sql-server-express -y --no-progress
-            if ($LASTEXITCODE -notin 0, 3010) { throw "SQL Server Express : code $LASTEXITCODE" }
             iisreset | Out-Null
             # sqlcmd installe a l'instant : son dossier n'est pas encore dans le PATH de ce poste de recette.
             if (-not (Get-Command sqlcmd -ErrorAction SilentlyContinue)) {
