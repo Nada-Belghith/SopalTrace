@@ -1,5 +1,5 @@
 # Étape 1 : Construction (Build)
-FROM node:24 AS build-stage
+FROM node:26 AS build-stage
 WORKDIR /app
 # `npm ci` : versions exactes du lockfile (qui contient les binaires natifs de toutes les plateformes).
 COPY package.json package-lock.json ./
