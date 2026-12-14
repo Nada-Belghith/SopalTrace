@@ -168,8 +168,8 @@ check('D2 le responsable qualité ouvre le PDF déposé (fichier identique)', st
 check('D3 un service n\'ouvre pas les documents des autres services', requete(ACHATS, 'GET', f'/documents-externes/{rid}/fichier')[0] == 404)
 
 # ── E. Traçabilité par OF en cascade ──────────────────────────────────
-check('E1 traçabilité par OF réservée au responsable qualité',
-      call(SUP, 'GET', f'/rapports/tracabilite/{OF}')[0] == 403 and call(ADMIN, 'GET', f'/rapports/tracabilite/{OF}')[0] == 403
+check('E1 traçabilité par OF refusée sans le droit « Consulter le dossier complet d\'un OF »',
+      call(SUP, 'GET', f'/rapports/tracabilite/{OF}')[0] == 403 and call(OP, 'GET', f'/rapports/tracabilite/{OF}')[0] == 403
       and call(QUALITE, 'GET', f'/rapports/tracabilite/{OF}')[0] == 403)
 st, r = call(RQ, 'GET', f'/rapports/tracabilite/{OF}')
 externes = data(r).get('externes', {}) if st == 200 else {}

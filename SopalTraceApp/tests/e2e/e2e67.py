@@ -540,8 +540,8 @@ st_a, _ = call(SUP, 'POST', f'/rapports/demandes-modele/{annulee}/annuler')
 st_b, _ = call(SUP, 'POST', f'/rapports/demandes-modele/{annulee}/annuler')
 check('K7 le superviseur annule sa demande (gardée, annulée) ; une demande déjà annulée ne se rannule pas',
       (st_a, st_b) == (200, 400) and sql(f"SELECT Status FROM ReportTemplateRequest WHERE Id={annulee}") == 'CANCELLED', (st_a, st_b))
-check("K8 rôles : l'administrateur ne crée pas de demande, le superviseur ne la traite pas (403)",
-      call(GEST, 'POST', f'/rapports/formulaires/{ligne_v4}/demande-modele', {'motif': 'x', 'changementVersion': 'SAME_VERSION'})[0] == 403
+check("K8 droits : sans « Demander un modèle » pas de demande, sans « Publier » pas de traitement (403)",
+      call(OP, 'POST', f'/rapports/formulaires/{ligne_v4}/demande-modele', {'motif': 'x', 'changementVersion': 'SAME_VERSION'})[0] == 403
       and call(SUP, 'POST', f'/rapports/demandes-modele/{annulee}/traiter', {'versionId': m3})[0] == 403)
 
 st, r = call(SUP, 'PUT', f'/referentiels/formulaires/{ligne_v4}/code', {'code': 'FE-ASS-V3B-67'})

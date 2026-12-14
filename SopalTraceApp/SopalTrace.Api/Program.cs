@@ -104,8 +104,12 @@ builder.Services.AddDbContext<SopalTraceDbContext>((sp, options) =>
         .AddAudit(sp);
 });
 
-builder.Services.AddHealthChecks()
+var sante = builder.Services.AddHealthChecks()
     .AddSqlServer(connectionString);
+// Serveur seulement (deploy/scripts-sauvegarde) : sauvegarde en retard = « Degraded », détail dans les journaux de l'API.
+if (builder.Configuration.GetValue<bool>("Sauvegardes:Surveiller"))
+    sante.AddCheck("sauvegardes", new SopalTrace.Infrastructure.Services.SanteSauvegardes(connectionString),
+        Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded);
 
 // 2. Injection des dépendances (Clean Architecture)
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();

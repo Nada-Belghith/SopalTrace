@@ -234,14 +234,97 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-Faire une sauvegarde de la base avant chaque mise à jour.
+Faire une sauvegarde de la base avant chaque mise à jour (voir « Sauvegardes de la base » ci-dessous) :
+`docker compose -f docker-compose.prod.yml exec sauvegarde bash /scripts/sauvegarde.sh complete`, ou sous IIS
+`scripts-sauvegarde\sauvegarde.ps1 -Type Complete -Dossier <dossier>`.
 
 Une base neuve se crée avec `01` et `02`, qui contiennent tout le schéma : aucune migration.
-Base existante : `2026-12-12_DroitsParRole.sql`, `2026-12-13_DroitsParAction.sql`, `2026-12-14_GestionDesRoles.sql` puis `2026-12-15_LibellesProfil.sql` se passent, application arrêtée,
+Base existante : `2026-12-12_DroitsParRole.sql`, `2026-12-13_DroitsParAction.sql`, `2026-12-14_GestionDesRoles.sql`, `2026-12-15_LibellesProfil.sql` puis `2026-12-16_Journaux.sql` se passent, application arrêtée,
 **avant** de démarrer la version qui gère les droits par rôle ([docs/DROITS.md](../../docs/DROITS.md)) ; sans elles, l'API
 refuse les requêtes. Elles gardent les choix déjà faits par l'administrateur.
 Si une version ultérieure change le schéma, elle livrera ses scripts dans `sql/Migrations/` (dépôt : `ScriptsSQL/1_Creation/Migrations/`) : les appliquer à la
 base existante dans l'ordre de leur date (SSMS ou `sqlcmd -b -i <script>`), puis redémarrer l'API.
+
+## Sauvegardes de la base
+
+Tout est dans la base, PDF et modèles Excel compris : la sauvegarder suffit. Scripts : `scripts-sauvegarde/`.
+
+| Quoi | Quand | Permet |
+|---|---|---|
+| Sauvegarde complète | chaque nuit (01:00) | repartir de la nuit précédente |
+| Sauvegarde du journal | toutes les 15 minutes | revenir **à la minute près** (perte maximale : 15 minutes) |
+| Test de restauration | chaque dimanche (03:00), et à l'installation | prouver que les sauvegardes se restaurent vraiment |
+
+- Chaque sauvegarde est **relue** aussitôt écrite (`RESTORE VERIFYONLY`, sommes de contrôle).
+- Le test restaure la dernière sauvegarde complète **et tous les journaux qui la suivent** dans une copie
+  (`SopalTraceDB_TestRestauration`), contrôle son intégrité (`DBCC CHECKDB`), puis la supprime. La base en service n'est
+  jamais touchée.
+- Conservation : 14 jours (`SAUVEGARDE_JOURS` ou `-JoursConservation`), nettoyage seulement après une sauvegarde réussie.
+- La base passe en mode de récupération **FULL** (nécessaire pour les sauvegardes du journal).
+- Chaque passage est écrit dans `journal-sauvegardes.txt`, à côté des sauvegardes.
+- `/api/health` répond **`Degraded`** (au lieu de `Healthy`) si une sauvegarde est en retard : complète de plus de 26 h,
+  journal de plus d'une heure, test de plus de 8 jours. Le détail est dans les journaux de l'API. Réglage :
+  `Sauvegardes__Surveiller=true` (déjà mis dans `docker-compose.prod.yml`).
+
+**Copier les sauvegardes hors du serveur.** Une sauvegarde restée sur le même disque disparaît avec lui (panne, vol,
+rançongiciel). Règle habituelle : 3 copies, sur 2 supports, dont 1 hors du site.
+
+### Docker
+
+Rien à faire : le service `sauvegarde` démarre avec les autres et écrit dans `SOPALTRACE_BACKUP_DIR` (défaut `./sauvegardes`).
+Copier ce dossier ailleurs (NAS, autre serveur) avec l'outil de la DSI.
+
+### IIS (Windows, SQL Server Express)
+
+Express n'a pas d'Agent SQL : ce sont des tâches du Planificateur de tâches Windows (dossier `\SopalTrace\`). Une seule fois,
+dans PowerShell **en tant qu'administrateur**, avec un compte administrateur de SQL Server :
+
+```powershell
+cd <dossier de livraison>\scripts-sauvegarde
+.\installer-sauvegardes.ps1 -Dossier 'D:\Sauvegardes\SopalTrace' -CopieVers '\\serveur-fichiers\Sauvegardes\SopalTrace'
+```
+
+- Les tâches tournent sous `SYSTEM`. Le script ne lui donne que les droits utiles : sauvegarder la base, créer la copie de
+  test, lire l'historique des sauvegardes.
+- `-CopieVers` : sur un partage réseau, donner l'écriture au compte ordinateur du serveur (`DOMAINE\NOMSERVEUR$`).
+- `-CompteApplication <compte SQL de l'API>` : à ajouter si l'API n'utilise pas un compte administrateur ; sinon
+  `/api/health` ne peut pas lire l'historique.
+- Puis mettre `Sauvegardes__Surveiller=true` dans la configuration de l'API.
+- Le script finit par une sauvegarde complète et un test de restauration : s'il affiche « Sauvegardes automatiques
+  installées », tout fonctionne. Il est rejouable.
+
+### Restaurer la base
+
+La restauration se fait toujours dans une **nouvelle** base : la base en service n'est jamais écrasée, on compare d'abord.
+
+1. Arrêter l'API (`docker compose ... stop sopaltrace.api`, ou le pool d'applications IIS).
+2. Restaurer dans `SopalTraceDB_Restauree`, à l'état le plus récent (`MAINTENANT`) ou à une heure donnée, par exemple juste
+   avant une erreur de manipulation (heure du serveur SQL) :
+   ```bash
+   # Docker
+   docker compose -f docker-compose.prod.yml exec -e SOPAL_CIBLE=SopalTraceDB_Restauree -e "SOPAL_JUSQUA=2026-12-14 10:30" \
+     -e SOPAL_SUPPRIMER=0 -e SOPAL_BASE=SopalTraceDB sauvegarde bash -c \
+     '/opt/mssql-tools18/bin/sqlcmd -C -S sqlserver -U sa -P "$MSSQL_SA_PASSWORD" -b -I -i /scripts/restaurer.sql'
+   ```
+   ```powershell
+   # IIS
+   $env:SOPAL_BASE='SopalTraceDB'; $env:SOPAL_CIBLE='SopalTraceDB_Restauree'; $env:SOPAL_JUSQUA='2026-12-14 10:30'; $env:SOPAL_SUPPRIMER='0'
+   sqlcmd -S localhost\SQLEXPRESS -E -C -b -I -f 65001 -i scripts-sauvegarde\restaurer.sql
+   ```
+   Le script indique jusqu'à quelle heure la copie va, contrôle son intégrité et affiche quelques chiffres.
+3. Vérifier la copie, puis échanger les noms (SSMS ou `sqlcmd`) :
+   ```sql
+   ALTER DATABASE SopalTraceDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+   ALTER DATABASE SopalTraceDB MODIFY NAME = SopalTraceDB_Ancienne;
+   ALTER DATABASE SopalTraceDB_Ancienne SET MULTI_USER;
+   ALTER DATABASE SopalTraceDB_Restauree MODIFY NAME = SopalTraceDB;
+   ALTER DATABASE SopalTraceDB SET RECOVERY FULL;
+   ```
+4. Redémarrer l'API. La sauvegarde suivante repart d'elle-même : le premier journal devient une sauvegarde complète.
+   Garder `SopalTraceDB_Ancienne` quelques jours, puis la supprimer.
+
+Sur un serveur neuf (ancien serveur perdu), restaurer le fichier `.bak` le plus récent copié hors du serveur
+(SSMS : « Restaurer la base de données », ou `RESTORE DATABASE ... FROM DISK`), puis ses fichiers `.trn` dans l'ordre.
 
 ## Documents générés (PDF)
 
@@ -371,6 +454,6 @@ ouvertes (avec leur référence client) et BL, et prépare la traçabilité de l
 
 - Certificat HTTPS fourni par la DSI (voir la section HTTPS).
 - Compte SQL applicatif à droits limités (`DB_USER`) au lieu de `sa`.
-- Sauvegardes planifiées et test de restauration.
+- Sauvegardes automatiques : déjà prévues (« Sauvegardes de la base ») ; reste à organiser la copie hors du serveur avec la DSI.
 - Alimentation des tables Sage (articles, OF, besoins, annuaire, BL et leur commande, commandes fournisseurs `PORDER`,
   commandes clients `SORDER` avec leur référence client) depuis Sage X3.

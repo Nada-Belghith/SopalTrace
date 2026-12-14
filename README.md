@@ -228,6 +228,6 @@ git tag v1.0.0 && git push origin v1.0.0
 
 - Certificat HTTPS fourni par la DSI.
 - Compte SQL applicatif à droits limités (`DB_USER`) au lieu de `sa`.
-- Sauvegardes planifiées de la base et test de restauration.
+- Sauvegardes automatiques et tests de restauration : en place ([INSTALLATION.md](SopalTraceApp/deploy/INSTALLATION.md#sauvegardes-de-la-base)) ; reste la copie hors du serveur avec la DSI.
 - Alimentation des tables Sage (articles, OF, utilisateurs, BL, commandes `SORDER` / `PORDER`) depuis Sage X3.
 - Sur la base de production : **uniquement 01 et 02**, jamais 03, 04 ni les scripts `Demo_*`.

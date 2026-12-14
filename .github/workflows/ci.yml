@@ -202,6 +202,17 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/Auth/login                    -H 'Content-Type: application/json' -d '{"matricule":"00000","motDePasse":"Faux1234"}')
           echo "connexion refusée : $code"; [ "$code" = "401" ]
 
+      - name: Sauvegarde automatique et test de restauration
+        run: |
+          for i in $(seq 1 40); do
+            grep -q '\[complete\] OK' sauvegardes/journal-sauvegardes.txt 2>/dev/null && break; sleep 3
+          done
+          docker compose -f docker-compose.prod.yml exec -T sauvegarde bash /scripts/sauvegarde.sh journal
+          docker compose -f docker-compose.prod.yml exec -T sauvegarde bash /scripts/sauvegarde.sh test
+          cat sauvegardes/journal-sauvegardes.txt
+          ls -l sauvegardes
+          ! grep -q 'ÉCHEC' sauvegardes/journal-sauvegardes.txt
+
       - name: Journaux en cas d'échec
         if: failure()
         # Sans .env (échec avant la configuration, ex. construction des images), compose ne peut pas lire le fichier :
@@ -256,7 +267,9 @@ jobs:
       - name: Paquet d'installation
         run: |
           mkdir -p livraison/sql
-          cp SopalTraceApp/deploy/docker-compose.prod.yml SopalTraceApp/deploy/docker-compose.https.yml SopalTraceApp/deploy/nginx-https.conf \n             SopalTraceApp/deploy/.env.prod.example SopalTraceApp/deploy/INSTALLATION.md livraison/
+          cp SopalTraceApp/deploy/docker-compose.prod.yml SopalTraceApp/deploy/docker-compose.https.yml SopalTraceApp/deploy/nginx-https.conf \
+             SopalTraceApp/deploy/.env.prod.example SopalTraceApp/deploy/INSTALLATION.md livraison/
+          cp -r SopalTraceApp/deploy/scripts-sauvegarde livraison/
           cp SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/*/0*.sql SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/3_Exemples/Demo_*.sql livraison/sql/
           cp -r SopalTraceApp/SopalTrace.Infrastructure/ScriptsSQL/1_Creation/Migrations livraison/sql/
           sed -i "s/^SOPALTRACE_VERSION=.*/SOPALTRACE_VERSION=${GITHUB_REF_NAME}/" livraison/.env.prod.example

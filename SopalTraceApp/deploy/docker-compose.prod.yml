@@ -72,6 +72,8 @@ services:
       - EmailSettings__AppPassword=${EMAIL_PASSWORD}
       - EmailSettings__SenderName=SopalTrace
       - Rapports__GotenbergUrl=http://gotenberg:3000
+      # /api/health passe en « Degraded » si le service « sauvegarde » prend du retard.
+      - Sauvegardes__Surveiller=true
     volumes:
       - journaux_api:/app/logs
     depends_on:
@@ -79,6 +81,27 @@ services:
         condition: service_healthy
       gotenberg:
         condition: service_started
+
+  # Sauvegardes automatiques : complète chaque nuit, journal toutes les 15 minutes, test de restauration chaque dimanche.
+  # Fichiers et journal (journal-sauvegardes.txt) dans SOPALTRACE_BACKUP_DIR, à copier aussi hors du serveur.
+  # Sauvegarde immédiate (avant une mise à jour) : docker compose -f docker-compose.prod.yml exec sauvegarde bash /scripts/sauvegarde.sh complete
+  sauvegarde:
+    image: mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04
+    restart: unless-stopped
+    # root : rend le dossier monté inscriptible par SQL Server (utilisateur mssql) et supprime les anciennes sauvegardes.
+    user: "0"
+    environment:
+      - TZ=Africa/Tunis
+      - MSSQL_SA_PASSWORD=${DB_PASSWORD}
+      - HEURE_COMPLETE=${SAUVEGARDE_HEURE:-01:00}
+      - JOURS_CONSERVATION=${SAUVEGARDE_JOURS:-14}
+    volumes:
+      - ${SOPALTRACE_BACKUP_DIR:-./sauvegardes}:/sauvegardes
+      - ./scripts-sauvegarde:/scripts:ro
+    entrypoint: ["/bin/bash", "/scripts/sauvegarde.sh"]
+    depends_on:
+      sqlserver:
+        condition: service_healthy
 
   # Conversion des documents générés (Excel rempli -> PDF) par LibreOffice. Aucun port publié : seule l'API le joint.
   # Arrêté, les documents restent en attente et sont générés à son retour (aucune perte).

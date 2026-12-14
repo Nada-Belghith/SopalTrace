@@ -22,6 +22,8 @@ def data(r): return r.get('data', r) if isinstance(r, dict) else r
 def texte(r): return json.dumps(r, ensure_ascii=False)
 
 SUP = jwt('44444', 'SUPERVISEUR_QUALITE'); ADMIN = jwt('66666', 'ADMIN')
+# Sans droit sur les formulaires (l'administrateur a tous les droits à l'installation : docs/DROITS.md).
+OP = jwt('55555', 'OPERATEUR')
 ok = ko = 0
 def check(label, cond, info=''):
     global ok, ko
@@ -107,8 +109,8 @@ check('vérification machine : validateur actif (libellé > 250 refusé)', st ==
 # Changement de code : FE-TEST-44.0 devient FE-TEST-44-B.0. L'ancien formulaire et son document sont archivés tels quels
 # (traçabilité), le document est recréé à l'identique sur la nouvelle ligne (même version).
 formulaire = sql("SELECT LOWER(CAST(Id AS VARCHAR(36))) FROM Ref_Formulaire WHERE CodeReference='FE-TEST-44'")
-st, r = call(ADMIN, 'PUT', f'/referentiels/formulaires/{formulaire}/code', {'code': 'FE-TEST-44-B'})
-check('changer le code : réservé au superviseur qualité (403)', st == 403, (st, r))
+st, r = call(OP, 'PUT', f'/referentiels/formulaires/{formulaire}/code', {'code': 'FE-TEST-44-B'})
+check('changer le code : refusé sans le droit « Formulaires : modifier » (403)', st == 403, (st, r))
 st, r = call(SUP, 'PUT', f'/referentiels/formulaires/{formulaire}/code', {'code': 'FE-RC-PAS72'})
 check("changer le code : code d'un autre formulaire refusé (400)", st == 400 and 'FE-RC-PAS72' in texte(r), (st, r))
 st, r = call(SUP, 'GET', f'/referentiels/formulaires/{formulaire}/documents-actifs')
