@@ -41,9 +41,9 @@ jobs:
           - langage: actions
             build-mode: none
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         if: matrix.langage == 'csharp'
         with:
           global-json-file: SopalTraceApp/global.json
