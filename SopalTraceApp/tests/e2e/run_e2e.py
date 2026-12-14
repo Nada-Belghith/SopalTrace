@@ -159,7 +159,10 @@ def executer_sur_api_externe(groupe, commande):
         for p in Path(dossier).glob('*.txt'):
             with open(p, encoding='utf-8', errors='replace') as f:
                 f.seek(tailles.get(p, 0))
-                lignes = [l for l in f if re.search(r'\[ERR\]|\[FTL\]', l)]
+                # Comme le mode habituel : seules les erreurs qui cassent l'application comptent (exception non gérée,
+                # donc réponse 500 ; tâche de fond en échec ; arrêt fatal). Les erreurs attendues des tests (e-mail sans
+                # serveur SMTP, conflits provoqués exprès) restent dans le journal sans compter.
+                lignes = [l for l in f if re.search(r'\[FTL\]|\[ERR\] (Erreur non gérée|Planification|Import des modèles)', l)]
             erreurs += len(lignes)
             for l in lignes[:5]:
                 print('   ' + l.strip()[:300])
