@@ -64,7 +64,10 @@ def recreer_base():
 
 
 def demarrer_api(journal):
-    dll = RACINE / 'SopalTrace.Api' / 'bin' / CONFIGURATION / 'net8.0' / 'SopalTrace.Api.dll'
+    # Framework lu dans le projet : le chemin suit les montées de version de .NET.
+    projet = (RACINE / 'SopalTrace.Api' / 'SopalTrace.Api.csproj').read_text(encoding='utf-8-sig')
+    framework = re.search(r'<TargetFramework>([^<]+)</TargetFramework>', projet).group(1)
+    dll = RACINE / 'SopalTrace.Api' / 'bin' / CONFIGURATION / framework / 'SopalTrace.Api.dll'
     if not dll.exists():
         raise SystemExit(f'{dll} introuvable : lancer « dotnet build -c {CONFIGURATION} » avant.')
     env = dict(os.environ,
