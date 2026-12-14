@@ -31,7 +31,7 @@ function Invoke-Script([string]$Script, [hashtable]$Reglages) {
     # -b : une erreur SQL donne un code de sortie non nul. -E : compte Windows qui exécute la tâche.
     $sortie = & sqlcmd -S $Instance -E -C -b -I -f 65001 -i (Join-Path $PSScriptRoot $Script) 2>&1
     # Lignes de progression de SQL Server retirées : le journal garde les messages des scripts et les erreurs.
-    $texte = ($sortie | Where-Object { "$_" -notmatch '^(Processed \d+ pages|(BACKUP|RESTORE) .*successfully processed|\d+ percent processed)' } | Out-String).Trim()
+    $texte = ($sortie | Where-Object { "$_" -notmatch '^(Processed \d+ pages|(BACKUP|RESTORE) .*successfully processed|\d+ percent processed|The backup set on file \d+ is valid)' } | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw "sqlcmd a échoué ($LASTEXITCODE) : $texte" }
     return $texte
 }

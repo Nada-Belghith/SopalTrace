@@ -205,13 +205,13 @@ jobs:
       - name: Sauvegarde automatique et test de restauration
         run: |
           for i in $(seq 1 40); do
-            grep -q '\[complete\] OK' sauvegardes/journal-sauvegardes.txt 2>/dev/null && break; sleep 3
+            sudo grep -q '\[complete\] OK' sauvegardes/journal-sauvegardes.txt 2>/dev/null && break; sleep 3
           done
           docker compose -f docker-compose.prod.yml exec -T sauvegarde bash /scripts/sauvegarde.sh journal
           docker compose -f docker-compose.prod.yml exec -T sauvegarde bash /scripts/sauvegarde.sh test
-          cat sauvegardes/journal-sauvegardes.txt
-          ls -l sauvegardes
-          ! grep -q 'ÉCHEC' sauvegardes/journal-sauvegardes.txt
+          sudo cat sauvegardes/journal-sauvegardes.txt
+          sudo ls -l sauvegardes
+          ! sudo grep -q 'ÉCHEC' sauvegardes/journal-sauvegardes.txt
 
       - name: Journaux en cas d'échec
         if: failure()

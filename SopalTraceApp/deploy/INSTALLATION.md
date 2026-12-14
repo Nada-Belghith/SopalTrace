@@ -272,7 +272,8 @@ rançongiciel). Règle habituelle : 3 copies, sur 2 supports, dont 1 hors du sit
 ### Docker
 
 Rien à faire : le service `sauvegarde` démarre avec les autres et écrit dans `SOPALTRACE_BACKUP_DIR` (défaut `./sauvegardes`).
-Copier ce dossier ailleurs (NAS, autre serveur) avec l'outil de la DSI.
+Copier ce dossier ailleurs (NAS, autre serveur) avec l'outil de la DSI. Il contient toutes les données : il n'est lisible que
+par SQL Server et `root` (lire le journal : `sudo tail sauvegardes/journal-sauvegardes.txt`).
 
 ### IIS (Windows, SQL Server Express)
 

@@ -22,7 +22,7 @@ SQLCMD=(/opt/mssql-tools18/bin/sqlcmd -C -S "${SQL_SERVEUR:-sqlserver}" -U sa -P
 ecrire() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2" | tee -a "$JOURNAL"; }
 
 # Lignes de progression de SQL Server retirées : le journal garde les messages des scripts et les erreurs.
-resume() { grep -v -E '^(Processed [0-9]+ pages|(BACKUP|RESTORE) .*successfully processed|[0-9]+ percent processed)' | tr -s '\n' '|' | sed 's/|$//; s/|/ | /g'; }
+resume() { grep -v -E '^(Processed [0-9]+ pages|(BACKUP|RESTORE) .*successfully processed|[0-9]+ percent processed|The backup set on file [0-9]+ is valid)' | tr -s '\n' '|' | sed 's/|$//; s/|/ | /g'; }
 
 lancer() {  # $1 = complete | journal | test
     local sortie code
