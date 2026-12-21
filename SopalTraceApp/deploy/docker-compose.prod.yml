@@ -106,7 +106,7 @@ services:
   # Conversion des documents générés (Excel rempli -> PDF) par LibreOffice. Aucun port publié : seule l'API le joint.
   # Arrêté, les documents restent en attente et sont générés à son retour (aucune perte).
   gotenberg:
-    image: gotenberg/gotenberg:8.20.1
+    image: gotenberg/gotenberg:9.16.0
     restart: unless-stopped
     environment:
       - TZ=Africa/Tunis
